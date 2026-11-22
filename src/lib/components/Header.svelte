@@ -4,6 +4,7 @@
     import { get } from 'svelte/store';
     import { signOut } from '@auth/sveltekit/client';
     import { adminNav, roleBadge } from '$lib/adminNav';
+    import SignupTip from '$lib/components/SignupTip.svelte';
 
     let {
         userEmail = null,
@@ -108,13 +109,19 @@
                     <p class="text-xs text-gray-400 leading-tight">הפלטפורמה הארצית לפעילות ועדי השכונות בישראל</p>
                 </div>
             </a>
-            <button
-                onclick={() => (mobileOpen = !mobileOpen)}
-                class="flex items-center justify-center w-10 h-10 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
-                aria-label="תפריט"
-            >
-                <span class="text-xl text-white">{mobileOpen ? '✕' : '☰'}</span>
-            </button>
+            <!-- בנייד כפתור ההתחברות יושב בתפריט — לאורח היד והבועה מצביעות על כפתור התפריט -->
+            <span class="relative inline-flex flex-shrink-0">
+                <button
+                    onclick={() => (mobileOpen = !mobileOpen)}
+                    class="flex items-center justify-center w-10 h-10 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
+                    aria-label="תפריט"
+                >
+                    <span class="text-xl text-white">{mobileOpen ? '✕' : '☰'}</span>
+                </button>
+                {#if !isLoggedIn}
+                    <SignupTip from="#2563eb" to="#0891b2" hidden={mobileOpen} />
+                {/if}
+            </span>
         </div>
 
         {#if mobileOpen}
@@ -320,13 +327,17 @@
                             {/if}
                         </div>
                     {:else}
-                        <a
-                            href="/login"
-                            class="rounded-lg px-4 py-2 font-bold text-white hover:scale-105 transition-transform"
-                            style="background:linear-gradient(135deg,#2563eb,#7c3aed); box-shadow:0 4px 15px rgba(124,58,237,0.4);"
-                        >
-                            🔐 התחבר
-                        </a>
+                        <!-- אורח: יד ובועה "לא רשום עדיין?" תלויות מתחת לכפתור -->
+                        <span class="relative inline-flex flex-shrink-0">
+                            <a
+                                href="/login"
+                                class="rounded-lg px-4 py-2 font-bold text-white hover:scale-105 transition-transform"
+                                style="background:linear-gradient(135deg,#2563eb,#7c3aed); box-shadow:0 4px 15px rgba(124,58,237,0.4);"
+                            >
+                                🔐 התחבר
+                            </a>
+                            <SignupTip from="#2563eb" to="#0891b2" />
+                        </span>
                     {/if}
                 </div>
             </div>
