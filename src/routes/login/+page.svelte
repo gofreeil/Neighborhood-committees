@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FirstTimeTip from '$lib/components/FirstTimeTip.svelte';
 	import { signIn } from '@auth/sveltekit/client';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -108,13 +109,6 @@
 					<h1 class="text-2xl font-black text-white mb-2">ברוכים השבים</h1>
 					<p class="text-gray-400 text-sm">התחברו לחשבון שלכם</p>
 				</div>
-
-				<!-- הודעה למשתמש חדש: הכניסה עם Google/Facebook היא גם ההרשמה -->
-				{#if !data.ssoName && anyOauth}
-					<p class="mb-6 text-center text-amber-200 text-[13px] sm:text-sm font-bold leading-relaxed">
-						👋 פעם ראשונה כאן? כניסה עם Google או Facebook יוצרת לך חשבון בלחיצה אחת.
-					</p>
-				{/if}
 
 				{#if data.error}
 					<div id="login-error" role="alert" class="mb-6 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-center">
@@ -278,6 +272,11 @@
 					<span class="text-xs text-gray-500">או</span>
 					<div class="flex-1 h-px bg-white/10"></div>
 				</div>
+
+					<!-- משתמש חדש: בועה עם יד שמצביעה על כפתור Google — הכניסה היא גם ההרשמה -->
+					{#if !data.ssoName}
+						<FirstTimeTip text="פעם ראשונה כאן? כניסה עם Google או Facebook יוצרת לך חשבון בלחיצה אחת." />
+					{/if}
 
 					{#if data.oauth?.google}
 				<button
