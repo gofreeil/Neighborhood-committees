@@ -3,6 +3,7 @@ import { shareSessionHandle } from '$lib/server/sharedSession';
 import { ssoAutoAdopt } from '$lib/server/ssoAdopt';
 import { sequence } from '@sveltejs/kit/hooks';
 import type { Handle } from '@sveltejs/kit';
+import { VIEW_AS_COOKIE } from '$lib/server/viewAs';
 
 /**
  * אחרי auth - אם המשתמש מחובר ויש לו strapiJwt בסשן אך אין cookie,
@@ -82,6 +83,22 @@ const skipAuthWhenAnonymous: Handle = async ({ event, resolve }) => {
  * @auth/sveltekit עלול לזרוק - ואז כל הדפים מקבלים 500.
  * הפתרון: אם handle זורק, נמשיך ב-resolve רגיל (משתמש אנונימי).
  */
+/**
+ * "כניסה כמשתמש רגיל" (viewAs.ts): מנהל/ת עם העוגייה מקבל/ת סשן בתפקיד user,
+ * כך שכל בדיקות session.user.role רואות משתמש רגיל.
+ */
+const viewAsHandle: Handle = async ({ event, resolve }) => {
+    if (event.cookies.get(VIEW_AS_COOKIE) === '1') {
+        const auth = event.locals.auth;
+        event.locals.auth = async () => {
+            const session = await auth();
+            if (!session?.user) return session;
+            return { ...session, user: { ...session.user, role: 'user' } };
+        };
+    }
+    return resolve(event);
+};
+
 export const handle: Handle = async ({ event, resolve }) => {
     if (event.request.method === 'GET' && JUNK_PATH.test(event.url.pathname)) {
         return new Response('Not found', {
@@ -97,7 +114,7 @@ export const handle: Handle = async ({ event, resolve }) => {
         return await resolve(event);
     }
     try {
-        return await sequence(ssoAutoAdopt, authHandle, skipAuthWhenAnonymous, shareSessionHandle, checkBanned, setStrApiCookie)({ event, resolve });
+        return await sequence(ssoAutoAdopt, authHandle, skipAuthWhenAnonymous, viewAsHandle, shareSessionHandle, checkBanned, setStrApiCookie)({ event, resolve });
     } catch (err) {
         console.warn('[hooks] auth handle threw - continuing anonymously:', err);
         // fallback: מגדיר auth בטוח כדי שקוד downstream לא יזרוק TypeError

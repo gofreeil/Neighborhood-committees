@@ -3,6 +3,7 @@
     import 'flag-icons/css/flag-icons.min.css';
     import '$lib/i18n';
     import Header from '$lib/components/Header.svelte';
+    import ViewAsUser from '$lib/components/ViewAsUser.svelte';
     import Footer from '$lib/components/Footer.svelte';
     import AdsSidebar from '$lib/components/AdsSidebar.svelte';
     import RightAdBanner from '$lib/components/RightAdBanner.svelte';
@@ -28,6 +29,9 @@
 
 <!-- מסך פתיחה אחרי התחברות / הרשמה — גלובלי, מופעל ע"י ?welcome ב-URL -->
 <WelcomeScreen userName={data?.userName ?? ''} />
+
+<!-- מתג "כניסה כמשתמש רגיל" למנהלים (צף בפינה) -->
+<ViewAsUser admin={data?.isAdmin ?? false} />
 
 <Header
     userEmail={data?.userEmail ?? null}
