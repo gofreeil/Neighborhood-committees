@@ -372,7 +372,7 @@
               { href: '/coordinators', icon: '👥', label: 'רכזי השכונות' }
           ]
         : []}
-    userToggle={{ admin: adminItems.length > 0 }}
+    userToggle={{ guest: true, admin: adminItems.length > 0, superAdmin }}
 />
 
 <style>

@@ -1,3 +1,4 @@
+import { withGuestView } from '$lib/server/viewAs';
 import { handle as authHandle } from './auth';
 import { shareSessionHandle } from '$lib/server/sharedSession';
 import { ssoAutoAdopt } from '$lib/server/ssoAdopt';
@@ -88,18 +89,21 @@ const skipAuthWhenAnonymous: Handle = async ({ event, resolve }) => {
  * כך שכל בדיקות session.user.role רואות משתמש רגיל.
  */
 const viewAsHandle: Handle = async ({ event, resolve }) => {
-    if (event.cookies.get(VIEW_AS_COOKIE) === '1') {
+    const mode = event.cookies.get(VIEW_AS_COOKIE);
+    if (mode === '1' || mode === 'admin') {
         const auth = event.locals.auth;
         event.locals.auth = async () => {
             const session = await auth();
             if (!session?.user) return session;
-            return { ...session, user: { ...session.user, role: 'user' } };
+            const real = session.user.role as string | undefined;
+            const role = mode === '1' ? 'user' : real === 'super_admin' ? 'nc_admin' : real;
+            return { ...session, user: { ...session.user, role: role as typeof session.user.role } };
         };
     }
     return resolve(event);
 };
 
-export const handle: Handle = async ({ event, resolve }) => {
+const appHandle: Handle = async ({ event, resolve }) => {
     if (event.request.method === 'GET' && JUNK_PATH.test(event.url.pathname)) {
         return new Response('Not found', {
             status: 404,
@@ -124,3 +128,5 @@ export const handle: Handle = async ({ event, resolve }) => {
         return await resolve(event);
     }
 };
+
+export const handle: Handle = withGuestView(appHandle);
