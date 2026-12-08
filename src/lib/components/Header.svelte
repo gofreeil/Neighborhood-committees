@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ProfileQuickMenu from '$lib/components/ProfileQuickMenu.svelte';
     import { headerHeight } from '$lib/actions/headerHeight';
     import { t } from 'svelte-i18n';
     import { get } from 'svelte/store';
@@ -141,6 +142,7 @@
                             <!-- אדמין: לחיצה על הפרופיל מובילה ישר לפאנל המלא; החץ פותח את התפריט (יציאה וקיצורים) -->
                             <div class="flex items-stretch">
                                 <a
+                                    data-quick
                                     href="/admin"
                                     onclick={() => (mobileOpen = false)}
                                     class="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 hover:bg-white/10 transition-colors"
@@ -150,6 +152,7 @@
                                 </a>
                                 <button
                                     type="button"
+                                    data-quick
                                     onclick={() => (mobileProfileOpen = !mobileProfileOpen)}
                                     aria-expanded={mobileProfileOpen}
                                     aria-label="תפריט פרופיל"
@@ -161,7 +164,8 @@
                         {:else}
                             <button
                                 type="button"
-                                onclick={() => (mobileProfileOpen = !mobileProfileOpen)}
+                                data-quick
+                                    onclick={() => (mobileProfileOpen = !mobileProfileOpen)}
                                 aria-expanded={mobileProfileOpen}
                                 class="flex w-full items-center gap-2 px-3 py-2 text-right hover:bg-white/10 transition-colors"
                             >
@@ -357,6 +361,19 @@
         </div>
     </div>
 </header>
+
+<ProfileQuickMenu
+    selector="header [data-quick]"
+    items={isLoggedIn
+        ? [
+              ...adminItems.map((i) => ({ href: i.href, icon: i.icon, label: i.label })),
+              { href: '/discussions', icon: '🗳️', label: 'דיונים והצבעות' },
+              { href: '/tasks', icon: '✅', label: 'משימות' },
+              { href: '/coordinators', icon: '👥', label: 'רכזי השכונות' }
+          ]
+        : []}
+    userToggle={{ admin: adminItems.length > 0 }}
+/>
 
 <style>
     @keyframes pulse-slow {
