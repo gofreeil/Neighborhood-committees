@@ -1,15 +1,27 @@
 <script lang="ts">
     import PageHero from '$lib/components/PageHero.svelte';
+    import FormFeedback from '$lib/components/FormFeedback.svelte';
     import { enhance } from '$app/forms';
     import { formDraft, clearDraft, resumeDraft } from '$lib/formDraft';
+    import { createFormUx, trimmedProblem } from '$lib/formUx.svelte';
 
     let { data, form } = $props();
 
     const categories = ['רהיטים', 'מוצרי חשמל', 'ילדים וצעצועים', 'כלי בית', 'ספרים', 'ספורט', 'גינה', 'שונות'];
-    let submitting = $state(false);
 
     // טיוטה אוטומטית — יציאה מהדף או רענון לא מוחקים את מה שהוקלד
     const DRAFT_KEY = 'nc-marketplace-add';
+
+    // בדיקה משלנו (הבועה של הדפדפן לא מוצגת בדפדפני-פנים), משוב ליד הכפתור, כפתור שמשתחרר תמיד
+    const ux = createFormUx({
+        feedbackId: 'marketplace-feedback',
+        extraCheck: (f) => ['title', 'phone'].map((n) => trimmedProblem(f, n)).filter((p): p is string => !!p),
+        // פורסם — הטיוטה המקומית סיימה את תפקידה (מנקים לפני הניווט)
+        onResult: (result) => {
+            if (result.type === 'redirect' || result.type === 'success') clearDraft(DRAFT_KEY);
+        },
+    });
+    const feedbackMessage = $derived(ux.netError || (ux.problems.length || ux.submitting ? '' : (form?.error ?? '')));
     let draftRestored = $state(false);
     let formEl = $state<HTMLFormElement | null>(null);
 
@@ -30,12 +42,6 @@
     gradient="from-emerald-900/40 to-teal-900/40"
 />
 
-{#if form?.error}
-    <div class="mb-5 px-4 py-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-sm">
-        {form.error}
-    </div>
-{/if}
-
 {#if draftRestored}
     <div class="max-w-2xl mx-auto mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-emerald-500/40 bg-emerald-900/20 px-4 py-3 text-sm text-emerald-100">
         <span class="font-bold">💾 שחזרנו את מה שמילאת קודם — הטופס ממשיך מהמקום שעצרת.</span>
@@ -50,17 +56,10 @@
     bind:this={formEl}
     method="POST"
     dir="rtl"
+    novalidate
     class="max-w-2xl mx-auto space-y-4"
     use:formDraft={{ key: DRAFT_KEY, onRestore: () => (draftRestored = true) }}
-    use:enhance={() => {
-        submitting = true;
-        return async ({ result, update }) => {
-            // פורסם — הטיוטה המקומית סיימה את תפקידה (מנקים לפני הניווט)
-            if (result.type === 'redirect' || result.type === 'success') clearDraft(DRAFT_KEY);
-            await update();
-            submitting = false;
-        };
-    }}
+    use:enhance={ux.enhance}
 >
     <div>
         <label for="title" class="block text-sm text-gray-300 mb-1.5">שם המוצר <span class="text-red-400">*</span></label>
@@ -73,7 +72,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
             <label for="price" class="block text-sm text-gray-300 mb-1.5">מחיר (₪) <span class="text-red-400">*</span></label>
-            <input id="price" name="price" type="number" min="0" step="1" required
+            <input id="price" name="price" type="text" inputmode="decimal" autocomplete="off" maxlength="20" required
                 defaultValue={form?.values?.priceRaw ?? ''}
                 placeholder="450"
                 class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
@@ -106,7 +105,7 @@
         </div>
         <div>
             <label for="phone" class="block text-sm text-gray-300 mb-1.5">טלפון ליצירת קשר <span class="text-red-400">*</span></label>
-            <input id="phone" name="phone" type="tel" required
+            <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" required
                 defaultValue={form?.values?.phone ?? ''}
                 placeholder="050-1234567"
                 class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
@@ -130,10 +129,12 @@
         </div>
     </div>
 
+    <FormFeedback id="marketplace-feedback" title="המוצר עדיין לא פורסם" problems={ux.problems} message={feedbackMessage} />
+
     <div class="flex gap-3 pt-2">
-        <button type="submit" disabled={submitting}
+        <button type="submit" disabled={ux.submitting}
             class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold hover:scale-105 transition-transform disabled:opacity-50 disabled:hover:scale-100">
-            {submitting ? 'מפרסם...' : '+ פרסם מוצר'}
+            {ux.submitting ? 'מפרסם...' : '+ פרסם מוצר'}
         </button>
         <a href="/marketplace" class="px-6 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 transition-colors">
             ביטול

@@ -1,16 +1,18 @@
 <script lang="ts">
 	import FirstTimeTip from '$lib/components/FirstTimeTip.svelte';
+	import FormFeedback from '$lib/components/FormFeedback.svelte';
 	import { signIn } from '@auth/sveltekit/client';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
+	import { createFormUx } from '$lib/formUx.svelte';
 
 	let { data, form } = $props();
 
 	let isLoading       = $state(false);
 	let loadingProvider = $state<'google' | 'facebook' | 'credentials' | 'sso' | null>(null);
 	let showPassword    = $state(false);
-	let credError       = $state<string | null>(null);
-	let emailValue      = $state('');
+	// svelte-ignore state_referenced_locally
+	let emailValue      = $state(data.email ?? '');
 	let passwordValue   = $state('');
 
 	// כפתורי Google/Facebook מוצגים רק לספק שמפתחותיו מוגדרים (oauthEnabled)
@@ -68,6 +70,41 @@
 		window.location.href = `/auth/community-callback?returnTo=${encodeURIComponent(returnTo)}`;
 	}
 
+	// בדיקה משלנו במקום בועת הדפדפן (לא מוצגת בדפדפני-פנים של וואטסאפ/טלגרם);
+	// התוצאה בתיבה אחת ליד הכפתור, והכפתור משתחרר תמיד (ראו formUx).
+	const ux = createFormUx({
+		feedbackId: 'login-feedback',
+		// הצלחת השרת: ממשיכים לכניסה של Auth.js במקום לרנדר מחדש את הדף
+		takeOver: async (result, ctl) => {
+			// רק הצלחה של פעולת הכניסה (`success`) ממשיכה ל-signIn; הצלחה של "שלחו שוב מייל אישור"
+			// (`resent`) היא הודעה רגילה ואסור שתפעיל כניסה
+			if (result.type !== 'success' || !(result.data as { success?: boolean } | undefined)?.success) return false;
+			// הערכים נקראים מה-DOM (כמו קודם): מילוי אוטומטי של הדפדפן לא תמיד מעדכן את ה-state
+			const formEl = document.querySelector('form[action="?/credentials"]') as HTMLFormElement | null;
+			const email = (formEl?.querySelector('#email') as HTMLInputElement | null)?.value ?? emailValue;
+			const password = (formEl?.querySelector('#password') as HTMLInputElement | null)?.value ?? passwordValue;
+			// signIn מנווט. נתקע (רשת איטית) או חזר בלי לנווט — לא משאירים כפתור נעול:
+			// הטיימר מתחיל לפני ההמתנה, ולא אחריה.
+			const slow = setTimeout(() => ctl.fail('הכניסה לוקחת יותר מהרגיל. נסו ללחוץ שוב.'), 12000);
+			try {
+				await signIn('credentials', {
+					email,
+					password,
+					callbackUrl: withWelcome(data.redirectTo || '/'),
+				});
+			} catch (e) {
+				clearTimeout(slow);
+				console.warn('[login] signIn failed:', e);
+				ctl.fail('הכניסה לא הושלמה (תקלת רשת). הפרטים שהקלדתם נשמרו — נסו שוב בעוד רגע.');
+			}
+			return true;
+		}
+	});
+	const feedbackMessage = $derived(
+		ux.netError || (ux.problems.length || ux.submitting ? '' : (form?.error ?? ''))
+	);
+	const showServerAction = $derived(!ux.problems.length && !ux.netError && !ux.submitting);
+
 	function errorMessage(code: string | null): string {
 		if (!code) return '';
 		const map: Record<string, string> = {
@@ -117,17 +154,6 @@
 						<p class="text-red-400 text-sm font-medium">{errorMessage(data.error)}</p>
 					</div>
 				{/if}
-				{#if form?.error || credError}
-					<div id="login-error" role="alert" class="mb-6 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-center">
-						<p class="text-red-400 text-sm font-medium">{credError ?? form?.error}</p>
-						{#if credError || form?.error}
-							<ul class="mt-2 list-disc space-y-1 pr-5 text-right text-xs leading-relaxed text-gray-300">
-								<li>נרשמתם בעבר עם <strong>Google</strong> או <strong>Facebook</strong>? אז אין לכם סיסמה — היכנסו עם הכפתורים שבדף.</li>
-								<li>שכחתם את הסיסמה? <a href={forgotHref} class="font-bold text-purple-300 underline">שלחו לי קישור לבחירת סיסמה חדשה</a></li>
-							</ul>
-						{/if}
-					</div>
-				{/if}
 				{#if data.registered}
 					<div role="status" class="mb-6 rounded-xl bg-green-500/10 border border-green-500/30 px-4 py-3 text-center">
 						<p class="text-green-400 text-sm font-medium">נרשמת בהצלחה! אנא התחבר.</p>
@@ -139,7 +165,7 @@
 				<button
 					type="button"
 					onclick={continueAsCommunityUser}
-					disabled={isLoading}
+					disabled={isLoading || ux.submitting}
 					class="w-full flex items-center justify-center gap-3 login-grad
 					       hover:brightness-110 text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg
 					       transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl
@@ -163,30 +189,7 @@
 				</div>
 				{/if}
 
-				<form method="POST" action="?/credentials" use:enhance={() => {
-					isLoading = true;
-					loadingProvider = 'credentials';
-					credError = null;
-					return async ({ result }) => {
-						if (result.type === 'success') {
-							const formEl = document.querySelector('form[action="?/credentials"]') as HTMLFormElement;
-							const email = (formEl?.querySelector('#email') as HTMLInputElement)?.value;
-							const password = (formEl?.querySelector('#password') as HTMLInputElement)?.value;
-							await signIn('credentials', {
-								email,
-								password,
-								callbackUrl: withWelcome(data.redirectTo || '/'),
-							});
-						} else if (result.type === 'failure') {
-							credError = (result.data as { error?: string })?.error ?? 'שגיאה לא ידועה';
-							isLoading = false;
-							loadingProvider = null;
-						} else {
-							isLoading = false;
-							loadingProvider = null;
-						}
-					};
-				}}>
+					<form method="POST" action="?/credentials" novalidate use:enhance={ux.enhance}>
 					<input type="hidden" name="redirectTo" value={data.redirectTo} />
 
 					<div class="mb-4">
@@ -196,9 +199,11 @@
 							name="email"
 							type="email"
 							required
+							maxlength="254"
+							inputmode="email"
 							autocomplete="email"
 							bind:value={emailValue}
-							aria-describedby={data.error || credError || form?.error ? 'login-error' : undefined}
+							aria-describedby={data.error ? 'login-error' : undefined}
 							class="w-full bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
 							       text-white placeholder-gray-500 focus:outline-none focus:border-purple-500
 							       focus:ring-1 focus:ring-purple-500 transition-colors"
@@ -248,15 +253,41 @@
 						<a href={waHref} target="_blank" rel="noopener noreferrer" class="ms-3 text-sm text-emerald-400 hover:text-emerald-300">💬 נתקלת בבעיה? כתבו לאדמין בוואטסאפ</a>
 					</div>
 
+					<!-- משוב ליד הכפתור: מה חסר / מה השרת ענה — גוללים אליו אחרי כל כשל -->
+					<div class="mb-4">
+						<FormFeedback id="login-feedback" title="הכניסה לא הושלמה" problems={ux.problems} message={feedbackMessage}>
+							{#if showServerAction}
+								{#if form?.code === 'bad'}
+									<ul class="list-disc space-y-1 pr-5 text-right text-xs leading-relaxed text-gray-300">
+										<li>נרשמתם בעבר עם <strong>Google</strong> או <strong>Facebook</strong>? אז אין לכם סיסמה — היכנסו עם הכפתורים שבדף.</li>
+										<li>שכחתם את הסיסמה? <a href={forgotHref} class="font-bold text-purple-300 underline">שלחו לי קישור לבחירת סיסמה חדשה</a></li>
+									</ul>
+								{:else if form?.code === 'unconfirmed'}
+									<button
+										type="submit"
+										formaction="?/resend"
+										formnovalidate
+										class="rounded-lg bg-red-500/20 px-3 py-1.5 font-bold text-red-100 underline"
+									>שלחו לי שוב מייל אישור</button>
+								{/if}
+							{/if}
+						</FormFeedback>
+						{#if form?.resent && !ux.submitting}
+							<p role="status" class="rounded-xl bg-green-500/10 border border-green-500/30 px-4 py-3 text-center text-sm font-medium text-green-400">
+								שלחנו מייל אישור אל <span dir="ltr">{form.resentTo}</span>. אחרי הלחיצה על הקישור שבו אפשר להתחבר. לא הגיע? בדקו גם בספאם.
+							</p>
+						{/if}
+					</div>
+
 					<button
 						type="submit"
-						disabled={isLoading && loadingProvider === 'credentials'}
+						disabled={ux.submitting}
 						class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600
 						       hover:from-blue-500 hover:to-purple-500 text-white font-bold shadow-lg
 						       transition-all duration-200 hover:-translate-y-0.5 cursor-pointer mb-6
 						       disabled:opacity-60 disabled:cursor-not-allowed"
 					>
-						{#if loadingProvider === 'credentials'}
+						{#if ux.submitting}
 							<span class="inline-flex items-center gap-2 justify-center">
 								<span class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
 								מתחבר...
@@ -285,7 +316,7 @@
 				<button
 					type="button"
 					onclick={() => loginWith('google')}
-					disabled={isLoading}
+					disabled={isLoading || ux.submitting}
 					class="w-full flex items-center justify-center gap-3 bg-white hover:bg-gray-50 active:bg-gray-100
 					       text-gray-900 font-bold py-3.5 px-6 rounded-2xl shadow-lg transition-all duration-200
 					       hover:-translate-y-0.5 hover:shadow-xl disabled:opacity-60 disabled:cursor-not-allowed mb-4
@@ -309,7 +340,7 @@
 				<button
 					type="button"
 					onclick={() => loginWith('facebook')}
-					disabled={isLoading}
+					disabled={isLoading || ux.submitting}
 					class="w-full flex items-center justify-center gap-3 bg-[#1877F2] hover:bg-[#166FE5] active:bg-[#1466D4]
 					       text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg transition-all duration-200
 					       hover:-translate-y-0.5 hover:shadow-xl disabled:opacity-60 disabled:cursor-not-allowed mb-6
@@ -334,7 +365,7 @@
 				<button
 					type="button"
 					onclick={loginWithCommunity}
-					disabled={isLoading}
+					disabled={isLoading || ux.submitting}
 					class="w-full flex items-center justify-center gap-2 py-3 px-6 rounded-2xl
 					       border border-purple-400/40 bg-purple-500/10 text-purple-100 text-sm font-bold
 					       hover:bg-purple-500/20 hover:border-purple-400/60 transition-all duration-200

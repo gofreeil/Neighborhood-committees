@@ -4,6 +4,7 @@ import { submitAd, normalizeLanding } from '$lib/server/adsStore';
 import { isOwnerCode } from '$lib/server/adsCode';
 import { notifyAdminsNewAd, notifyOwnerCodeUse } from '$lib/server/adsNotify';
 import { adPayloadIssue } from '$lib/server/adBudget';
+import { lens } from '$lib/server/writeGuard';
 import { normalizePlanDays, planLabelWithPrice } from '$lib/adPlans';
 
 // קליטת פרסומת חדשה מהבילדר — נשמרת ב-Strapi במצב "ממתינה לאישור".
@@ -88,7 +89,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         }
         return json({ ok: true, id: ad.id, status: ad.status });
     } catch (err) {
-        console.error('ads/submit failed:', err);
+        // מה נשלח (אורכי שדות, בלי תוכן ובלי קוד הבעלים) - בלעדיו אי אפשר לדעת מה הפיל את ההגשה
+        const { ownerCode: _ownerCode, ...sent } = payload;
+        console.error('ads/submit failed:', err instanceof Error ? err.message.slice(0, 400) : err, '| sent:', JSON.stringify(lens(sent)));
         // תקרת koa-body של Strapi (~1MB) — שגיאה שהמפרסם יכול לתקן בעצמו
         if (err instanceof Error && err.message.includes('→ 413')) {
             throw error(413, 'התמונות כבדות מדי — הקטינו תמונה ונסו שוב');

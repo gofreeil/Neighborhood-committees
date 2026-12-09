@@ -1,10 +1,15 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import FormFeedback from '$lib/components/FormFeedback.svelte';
+	import { createFormUx } from '$lib/formUx.svelte';
 
 	let { data, form } = $props();
 
+	// svelte-ignore state_referenced_locally
 	let email = $state(data.email || '');
-	let loading = $state(false);
+	// בדיקה משלנו (לא בועת הדפדפן), משוב ליד הכפתור, והכפתור משתחרר תמיד (ראו formUx)
+	const ux = createFormUx({ feedbackId: 'forgot-feedback' });
+	const feedbackMessage = $derived(ux.netError || (ux.problems.length || ux.submitting ? '' : (form?.error ?? '')));
 	// בפועל השרת מגביל לשליחה אחת ל-45 שניות לכתובת; מעט מעל כדי שהלחיצה החוזרת תמיד תשלח.
 	const COOLDOWN = 50;
 	let cooldown = $state(0);
@@ -75,32 +80,20 @@
 					<li>הקלקה על הקישור במייל מחברת אתכם מיד, בלי להתחבר שוב.</li>
 				</ul>
 
-				<form
-					method="POST"
-					action="?/send"
-					use:enhance={() => {
-						loading = true;
-						return async ({ update }) => {
-							await update({ reset: false });
-							loading = false;
-						};
-					}}
-				>
+				<form method="POST" action="?/send" novalidate use:enhance={ux.enhance}>
 					<input type="hidden" name="email" value={sentTo} />
 					<button
 						type="submit"
-						disabled={loading || cooldown > 0}
+						disabled={ux.submitting || cooldown > 0}
 						class="w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-bold text-gray-200 transition hover:bg-white/10 disabled:cursor-default disabled:text-gray-500 disabled:hover:bg-white/5"
 					>
-						{#if loading}שולח…{:else if cooldown > 0}שליחה חוזרת בעוד {cooldown} שנ'{:else}לא הגיע? שלחו שוב{/if}
+						{#if ux.submitting}שולח…{:else if cooldown > 0}שליחה חוזרת בעוד {cooldown} שנ'{:else}לא הגיע? שלחו שוב{/if}
 					</button>
 				</form>
 
-				{#if form?.error}
-					<div role="alert" class="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-						{form.error}
-					</div>
-				{/if}
+				<div class="mt-4">
+					<FormFeedback id="forgot-feedback" title="המייל עדיין לא נשלח" problems={ux.problems} message={feedbackMessage} />
+				</div>
 
 				<p class="mt-5 text-center text-sm text-gray-400">
 					טעות בכתובת?
@@ -119,13 +112,8 @@
 					method="POST"
 					action="?/send"
 					class="space-y-4"
-					use:enhance={() => {
-						loading = true;
-						return async ({ update }) => {
-							await update({ reset: false });
-							loading = false;
-						};
-					}}
+					novalidate
+					use:enhance={ux.enhance}
 				>
 					<label class="block">
 						<span class="mb-1.5 block text-sm text-gray-300">האימייל שלכם</span>
@@ -137,6 +125,7 @@
 							placeholder="name@example.com"
 							autocomplete="email"
 							inputmode="email"
+							maxlength="254"
 							dir="ltr"
 							autofocus
 							required
@@ -144,18 +133,14 @@
 						/>
 					</label>
 
-					{#if form?.error}
-						<div role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-							{form.error}
-						</div>
-					{/if}
+					<FormFeedback id="forgot-feedback" title="המייל עדיין לא נשלח" problems={ux.problems} message={feedbackMessage} />
 
 					<button
 						type="submit"
-						disabled={loading}
+						disabled={ux.submitting}
 						class="w-full rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 px-4 py-3.5 font-bold text-white transition disabled:cursor-wait disabled:opacity-60"
 					>
-						{loading ? 'שולח…' : 'שלחו לי קישור'}
+						{ux.submitting ? 'שולח…' : 'שלחו לי קישור'}
 					</button>
 				</form>
 

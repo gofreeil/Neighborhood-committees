@@ -1,6 +1,19 @@
+<script module lang="ts">
+    import { recipientProblems } from '$lib/letters';
+
+    /**
+     * בדיקת הנמענים בטופס לפני שליחה (extraCheck של formUx). הבועה של הדפדפן
+     * לא בודקת כתובות בתוך textarea - בלי זה השגיאה חזרה רק מהשרת.
+     */
+    export function checkLetterForm(form: HTMLFormElement): string[] {
+        const val = (name: string) => (form.elements.namedItem(name) as HTMLTextAreaElement | null)?.value ?? '';
+        return recipientProblems(val('to'), val('cc'));
+    }
+</script>
+
 <script lang="ts">
     // שדות טופס המכתב - משותפים לפתיחה (/letters/new) ולעריכה (/letters/[id]).
-    // ההורה עוטף ב-<form> עם use:enhance ומטפל בשליחה.
+    // ההורה עוטף ב-<form novalidate> עם use:enhance (createFormUx) ומטפל בשליחה.
     import { parseRecipients, NAME_PLACEHOLDER } from '$lib/letters';
 
     interface Values { title: string; subject: string; body: string; to: string; cc: string; source: string; deadline: string }
@@ -9,15 +22,18 @@
     // svelte-ignore state_referenced_locally
     let to = $state(values.to);
     // svelte-ignore state_referenced_locally
+    let cc = $state(values.cc);
+    // svelte-ignore state_referenced_locally
     let body = $state(values.body);
 
     const toParsed = $derived(parseRecipients(to));
+    const ccParsed = $derived(parseRecipients(cc));
     const inputCls = 'w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-sky-500';
 </script>
 
 <div>
     <label for="title" class="block text-sm text-gray-300 mb-1.5">כותרת הקמפיין <span class="text-red-400">*</span></label>
-    <input id="title" name="title" type="text" required maxlength="120" defaultValue={values.title}
+    <input id="title" name="title" type="text" required minlength="4" maxlength="120" defaultValue={values.title}
         placeholder="לדוגמה: דרישה לפתיחת גן ילדים נוסף בשכונה"
         class={inputCls} />
     <p class="mt-1 text-xs text-gray-500">מה שהתושבים יראו בכרטיס. לא נשלח במייל.</p>
@@ -41,21 +57,24 @@
 
 <div>
     <label for="cc" class="block text-sm text-gray-300 mb-1.5">עותק (CC) - לא חובה</label>
-    <textarea id="cc" name="cc" rows="2" defaultValue={values.cc}
+    <textarea id="cc" name="cc" rows="2" bind:value={cc}
         placeholder="למשל כתובת הוועד - כדי שכל מכתב שנשלח יגיע גם אליכם"
         class="{inputCls} resize-y font-mono text-sm" dir="ltr"></textarea>
+    {#if ccParsed.invalid.length}
+        <p class="mt-1 text-xs text-red-300">לא תקין: {ccParsed.invalid.slice(0, 3).join(', ')}</p>
+    {/if}
 </div>
 
 <div>
     <label for="subject" class="block text-sm text-gray-300 mb-1.5">נושא המייל <span class="text-red-400">*</span></label>
-    <input id="subject" name="subject" type="text" required maxlength="200" defaultValue={values.subject}
+    <input id="subject" name="subject" type="text" required minlength="3" maxlength="200" defaultValue={values.subject}
         placeholder="הנושא שיופיע בשורת הנושא של המייל"
         class={inputCls} />
 </div>
 
 <div>
     <label for="body" class="block text-sm text-gray-300 mb-1.5">גוף המכתב <span class="text-red-400">*</span></label>
-    <textarea id="body" name="body" rows="14" required maxlength="6000" bind:value={body}
+    <textarea id="body" name="body" rows="14" required minlength="20" maxlength="6000" bind:value={body}
         placeholder={`לכבוד ראש העיר,\n\nאני תושב/ת השכונה ומצטרף/ת לדרישה...\n\nבברכה,\n${NAME_PLACEHOLDER}`}
         class="{inputCls} resize-y leading-relaxed"></textarea>
     <div class="mt-1 flex flex-wrap justify-between gap-2 text-xs text-gray-500">

@@ -27,6 +27,8 @@ import { parseAdStyle, type AdStyle } from '../adStyle.js';
 import { toCssGradient } from '../adGradient.js';
 import { AD_SLOT_COUNT } from '../rightAdsData.js';
 import { imageStamp, decodeDataImage } from './inlineImage.js';
+import { clip } from '../fieldLimits.js';
+import { lens, writeWithRetry } from './writeGuard.js';
 
 const ENDPOINT = '/api/submitted-ads';
 
@@ -616,23 +618,29 @@ export async function submitAd(payload: {
             : {}),
     };
 
-    const res = await strapiPost<{ data: StrapiAd }>(ENDPOINT, {
-        data: {
-            ad_status: 'pending',
-            title: payload.title,
-            subtitle: payload.subtitle ?? '',
-            hover_text: payload.hoverText ?? '',
-            cta: payload.cta ?? '',
-            gradient: payload.gradient ?? '',
-            logo,
-            main_image: mainImage,
-            landing,
-            submitted_by_id: payload.submittedBy?.id ?? null,
-            submitted_by_email: payload.submittedBy?.email ?? null,
-            submitted_by_name: payload.submittedBy?.name ?? null,
-            submitted_at: new Date().toISOString(),
-        },
-    });
+    // title / cta / gradient / submitted_by_* הן עמודות string (255) באוסף המשותף: ערך ארוך מזה לא
+    // נדחה בצורה מסודרת אלא מפיל את כל ההגשה ב-500 גנרי. חותכים ושומרים.
+    const row = {
+        ad_status: 'pending',
+        title: clip(payload.title),
+        subtitle: payload.subtitle ?? '',
+        hover_text: payload.hoverText ?? '',
+        cta: clip(payload.cta ?? ''),
+        gradient: clip(payload.gradient ?? ''),
+        logo,
+        main_image: mainImage,
+        landing,
+        submitted_by_id: payload.submittedBy?.id ? clip(payload.submittedBy.id) : null,
+        submitted_by_email: payload.submittedBy?.email ? clip(payload.submittedBy.email) : null,
+        submitted_by_name: payload.submittedBy?.name ? clip(payload.submittedBy.name) : null,
+        submitted_at: new Date().toISOString(),
+    };
+    // 5xx רגעי: ניסיון חוזר אחד. כשל סופי נרשם עם אורכי השדות וגודל הבקשה (בלי התוכן).
+    const res = await writeWithRetry(
+        'ads/submit',
+        () => strapiPost<{ data: StrapiAd }>(ENDPOINT, { data: row }),
+        () => ({ ...lens(row), bytes: JSON.stringify(row).length }),
+    );
     invalidateAdsCache();
     const id = res.data?.documentId ?? '';
 
@@ -909,18 +917,23 @@ export async function updateAdContent(
     }
     // חותם תמונות טרי — מחושב על ה-landing הממוזג, אחרי החלפת התמונות
     mergedLanding._imgV = stampOf(logo, mainImage, mergedLanding as Record<string, any>);
-    await strapiPut(`${ENDPOINT}/${encodeURIComponent(id)}`, {
-        data: {
-            title: patch.title,
-            subtitle: patch.subtitle ?? '',
-            hover_text: patch.hoverText ?? '',
-            cta: patch.cta ?? '',
-            gradient: patch.gradient ?? row.gradient ?? '',
-            logo,
-            main_image: mainImage,
-            landing: mergedLanding,
-        },
-    });
+    // עמודות string (255) - חיתוך במקום 500 גנרי שמפיל את כל העריכה
+    const data = {
+        title: clip(patch.title),
+        subtitle: patch.subtitle ?? '',
+        hover_text: patch.hoverText ?? '',
+        cta: clip(patch.cta ?? ''),
+        gradient: clip(patch.gradient ?? row.gradient ?? ''),
+        logo,
+        main_image: mainImage,
+        landing: mergedLanding,
+    };
+    // PUT הוא אידמפוטנטי - בטוח לנסות שוב פעם אחת בתקלת 5xx רגעית
+    await writeWithRetry(
+        'ads/update',
+        () => strapiPut(`${ENDPOINT}/${encodeURIComponent(id)}`, { data }),
+        () => ({ id, ...lens(data), bytes: JSON.stringify(data).length }),
+    );
     invalidateAdsCache();
 }
 

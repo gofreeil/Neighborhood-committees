@@ -1,5 +1,5 @@
 import { redirect, fail } from '@sveltejs/kit';
-import { strapiLogin, getStrapiMe, bestStrapiName, friendlyName } from '$lib/server/strapiClient';
+import { strapiLogin, getStrapiMe, bestStrapiName, friendlyName, strapiErrorInfo, resendConfirmation } from '$lib/server/strapiClient';
 import { resolveReturn } from '$lib/server/authReturn';
 import { oauthEnabled } from '../../auth';
 import type { PageServerLoad, Actions } from './$types';
@@ -47,8 +47,32 @@ export const load: PageServerLoad = async (event) => {
         redirectTo:  resolveReturn(event.url, event.cookies),
         error:       event.url.searchParams.get('error') ?? null,
         registered:  event.url.searchParams.get('registered') === '1',
+        // מילוי מראש: מי שהגיע מ"האימייל כבר רשום" בהרשמה לא מקליד אותו שוב
+        email:       (event.url.searchParams.get('email') ?? '').trim().slice(0, 254),
     };
 };
+
+/**
+ * למה כניסה נכשלה, בעברית: הסיסמה שגויה היא לא אותו דבר כמו "השרת לא ענה"
+ * או "האימייל לא אושר" — לכל אחד מהם יש פעולה אחרת. `code` מאפשר לדף להציע אותה.
+ */
+function loginFailure(err: unknown): { status: number; error: string; code: string } {
+    const { status, message, network } = strapiErrorInfo(err);
+    const text = message.toLowerCase();
+    if (network) {
+        return { status: 503, code: 'server', error: 'שרת ההתחברות לא ענה (תקלה זמנית), ולכן הסיסמה לא נבדקה. נסו שוב בעוד רגע.' };
+    }
+    if (status === 429 || text.includes('too many')) {
+        return { status: 429, code: 'rate', error: 'יותר מדי ניסיונות כניסה. המתינו כמה דקות ונסו שוב.' };
+    }
+    if (text.includes('not confirmed')) {
+        return { status: 403, code: 'unconfirmed', error: 'האימייל הזה עוד לא אושר. פתחו את מייל האישור שקיבלתם בהרשמה ולחצו על הקישור שבו.' };
+    }
+    if (text.includes('blocked')) {
+        return { status: 403, code: 'blocked', error: 'החשבון הזה נחסם. כתבו לאדמין בוואטסאפ (הקישור "נתקלת בבעיה?" שמעל הכפתור) ונבדוק.' };
+    }
+    return { status: 401, code: 'bad', error: 'אימייל או סיסמה שגויים.' };
+}
 
 export const actions: Actions = {
     /**
@@ -78,10 +102,34 @@ export const actions: Actions = {
             });
             // מזוהה מיד בכל אתרי הרשת (*.gofreeil.com)
             cookies.set(SHARED_COOKIE, jwt, sharedCookieOptions(event.url));
-        } catch {
-            return fail(401, { error: 'אימייל או סיסמה שגויים.' });
+        } catch (e) {
+            const f = loginFailure(e);
+            // בלי האימייל והסיסמה ביומן — רק סוג הכשל והסטטוס
+            console.warn('[login] strapiLogin failed:', f.code, strapiErrorInfo(e).status ?? 'no-response');
+            return fail(f.status, { error: f.error, code: f.code });
         }
 
         return { success: true };
+    },
+
+    /** מייל האישור לא הגיע / אבד: שולחים שוב (Strapi מגביל קצב בעצמו) */
+    resend: async (event) => {
+        const email = String((await event.request.formData()).get('email') ?? '').trim().toLowerCase().slice(0, 254);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return fail(400, { error: 'כתבו את כתובת האימייל שאיתה נרשמתם, ואז לחצו שוב.', code: 'email' });
+        }
+        try {
+            await resendConfirmation(email);
+        } catch (e) {
+            const { status } = strapiErrorInfo(e);
+            console.warn('[login] resendConfirmation failed:', status ?? 'no-response');
+            return fail(status === 429 ? 429 : 503, {
+                error: status === 429
+                    ? 'ביקשתם מייל אישור לא מזמן. המתינו כמה דקות ובדקו גם בתיקיית הספאם.'
+                    : 'לא הצלחנו לשלוח מייל אישור כרגע (תקלה זמנית). נסו שוב בעוד רגע.',
+                code: 'resend-failed'
+            });
+        }
+        return { resent: true, resentTo: email };
     },
 };

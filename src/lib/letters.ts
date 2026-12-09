@@ -80,6 +80,23 @@ export function parseRecipients(raw: string): { valid: string[]; invalid: string
     return { valid, invalid };
 }
 
+/** מכסת נמענים (נמענים + עותק יחד) - מקור אחד לשרת ולטופס */
+export const MAX_RECIPIENTS = 50;
+
+/**
+ * בדיקת הנמענים לפני שליחת הטופס, בצד הלקוח: משפט בעברית פשוטה לכל בעיה -
+ * איזה שדה ואיזו כתובת. ריק = תקין. השרת בודק את אותם כללים בעצמו.
+ */
+export function recipientProblems(toRaw: string, ccRaw: string): string[] {
+    const out: string[] = [];
+    const to = parseRecipients(toRaw);
+    const cc = parseRecipients(ccRaw);
+    if (to.invalid.length) out.push(`נמענים - כתובת לא תקינה: ${to.invalid.slice(0, 3).join(', ')} (תקנו או מחקו אותה)`);
+    if (cc.invalid.length) out.push(`עותק (CC) - כתובת לא תקינה: ${cc.invalid.slice(0, 3).join(', ')} (תקנו או מחקו אותה)`);
+    if (to.valid.length + cc.valid.length > MAX_RECIPIENTS) out.push(`יותר מדי נמענים - עד ${MAX_RECIPIENTS} כתובות יחד`);
+    return out;
+}
+
 /** תאריך יעד קריא; ריק אם אין */
 export function fmtDeadline(iso: string): string {
     if (!iso) return '';

@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { getUserEngagements, getEngagementCounts } from '$lib/server/db';
 import { getLetter, canManageLetters, updateLetter, setLetterStatus, parseLetterForm } from '$lib/server/letters';
+import { lens, writeWithRetry } from '$lib/server/writeGuard';
 import type { PageServerLoad, Actions, RequestEvent } from './$types';
 
 // דף מכתב בודד: קריאה ושליחה לכולם; עריכה / סגירה / מחיקה לרכזים ואדמינים.
@@ -54,10 +55,16 @@ export const actions: Actions = {
         const parsed = parseLetterForm(await event.request.formData());
         if ('error' in parsed) return fail(400, { error: parsed.error, values: parsed.values });
         try {
-            await updateLetter(event.params.id, parsed.input);
-        } catch (e) {
-            console.error('[letters/id] update failed:', e);
-            return fail(500, { error: 'השמירה נכשלה. נסו שוב.', values: parsed.values });
+            await writeWithRetry(
+                'letters/update',
+                () => updateLetter(event.params.id, parsed.input),
+                () => ({ id: event.params.id, fields: lens({ ...parsed.values }), to: parsed.input.to.length, cc: parsed.input.cc.length }),
+            );
+        } catch {
+            return fail(500, {
+                error: 'השינויים לא נשמרו - תקלה זמנית בשרת. מה שערכתם נשאר בטופס, נסו שוב בעוד רגע.',
+                values: parsed.values,
+            });
         }
         return { success: true, message: 'המכתב עודכן' };
     },
@@ -67,10 +74,9 @@ export const actions: Actions = {
         const status = String((await event.request.formData()).get('status') ?? '');
         if (status !== 'active' && status !== 'closed') return fail(400, { error: 'בקשה לא תקינה' });
         try {
-            await setLetterStatus(event.params.id, status);
-        } catch (e) {
-            console.error('[letters/id] setStatus failed:', e);
-            return fail(500, { error: 'העדכון נכשל. נסו שוב.' });
+            await writeWithRetry('letters/setStatus', () => setLetterStatus(event.params.id, status), () => ({ id: event.params.id, status }));
+        } catch {
+            return fail(500, { error: 'הסטטוס של המכתב לא עודכן - תקלה זמנית בשרת. נסו שוב בעוד רגע.' });
         }
         return { success: true, message: status === 'closed' ? 'המכתב נסגר לשליחה' : 'המכתב נפתח מחדש' };
     },
@@ -78,10 +84,9 @@ export const actions: Actions = {
     remove: async (event) => {
         await guard(event);
         try {
-            await setLetterStatus(event.params.id, 'deleted');
-        } catch (e) {
-            console.error('[letters/id] remove failed:', e);
-            return fail(500, { error: 'המחיקה נכשלה. נסו שוב.' });
+            await writeWithRetry('letters/remove', () => setLetterStatus(event.params.id, 'deleted'), () => ({ id: event.params.id }));
+        } catch {
+            return fail(500, { error: 'המכתב לא נמחק - תקלה זמנית בשרת. נסו שוב בעוד רגע.' });
         }
         throw redirect(303, '/letters');
     },

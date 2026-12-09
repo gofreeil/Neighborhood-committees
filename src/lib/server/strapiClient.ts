@@ -11,6 +11,8 @@ const STRAPI_TOKEN = process.env.STRAPI_TOKEN ?? '';
 
 const RETRY_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 800;
+// כניסה/הרשמה/מייל אישור: שרת שלא עונה לא אמור להשאיר את הכפתור מסתובב עד שהפלטפורמה חותכת
+const AUTH_TIMEOUT_MS = 10_000;
 
 /** שגיאה ייחודית ל-content type לא רשום (404/400 מ-Strapi) */
 export class StrapiContentTypeError extends Error {
@@ -216,6 +218,7 @@ export async function resendConfirmation(email: string): Promise<void> {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ email }),
+        signal:  AbortSignal.timeout(AUTH_TIMEOUT_MS),
     });
     if (!res.ok) {
         const text = await res.text();
@@ -229,6 +232,7 @@ export async function strapiLogin(identifier: string, password: string): Promise
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ identifier, password }),
+        signal:  AbortSignal.timeout(AUTH_TIMEOUT_MS),
     });
     if (!res.ok) {
         const text = await res.text();
@@ -318,12 +322,36 @@ export async function strapiRegister(username: string, email: string, password: 
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ username, email, password }),
+        signal:  AbortSignal.timeout(AUTH_TIMEOUT_MS),
     });
     if (!res.ok) {
         const text = await res.text();
         throw new Error(`[Strapi] REGISTER → ${res.status}: ${text}`);
     }
     return res.json() as Promise<StrapiAuthResponse>;
+}
+
+/**
+ * פירוק שגיאת Strapi לסטטוס ולהודעת השרת — כדי שהטופס יסביר למשתמש מה קרה
+ * (אימייל תפוס, סיסמה שגויה, שרת שלא ענה) במקום "נסו שוב" אחד לכל הסיבות.
+ * `network` = השרת לא ענה בכלל (או ענה 5xx): תקלה שלא באשמת הקלט.
+ */
+export function strapiErrorInfo(err: unknown): { status: number | null; message: string; network: boolean } {
+    const raw = err instanceof Error ? err.message : String(err ?? '');
+    const m = raw.match(/→ (\d{3})(?::\s*([\s\S]*))?$/);
+    if (!m) {
+        const name = err instanceof Error ? err.name : '';
+        const network = name === 'TimeoutError' || name === 'AbortError' || /fetch failed|ECONN|ETIMEDOUT|timeout/i.test(raw);
+        return { status: null, message: raw, network };
+    }
+    const status = Number(m[1]);
+    let message = (m[2] ?? '').trim();
+    try {
+        message = String(JSON.parse(message)?.error?.message ?? message);
+    } catch {
+        // גוף שאינו JSON - נשאר כטקסט
+    }
+    return { status, message, network: status >= 500 };
 }
 
 /**

@@ -2,13 +2,15 @@
 	import { signIn } from '@auth/sveltekit/client';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
+	import { createFormUx } from '$lib/formUx.svelte';
+	import FormFeedback from '$lib/components/FormFeedback.svelte';
 
 	let { data, form } = $props();
 
-	let isLoading = $state(false);
 	let showPassword = $state(false);
-	let regError = $state<string | null>(null);
 	let confirmSent = $state(false);
+	// החשבון נוצר בשרת, והכניסה האוטומטית אחריו נכשלה: מציעים כניסה ידנית במקום להיתקע
+	let accountCreated = $state(false);
 
 	let nameValue = $state('');
 	let emailValue = $state('');
@@ -30,6 +32,50 @@
 			return '/?welcome=new';
 		}
 	}
+
+	const LOGIN_AFTER_FAIL =
+		'החשבון נוצר, אבל הכניסה האוטומטית לא הושלמה. היכנסו מדף ההתחברות עם האימייל והסיסמה שבחרתם.';
+
+	// בדיקה משלנו במקום בועת הדפדפן (לא מוצגת בדפדפני-פנים של וואטסאפ/טלגרם),
+	// והתוצאה מוצגת בתיבה אחת ליד הכפתור. הכפתור משתחרר תמיד (ראו formUx).
+	const ux = createFormUx({
+		feedbackId: 'register-feedback',
+		extraCheck: () =>
+			passwordValue && passwordConfirmValue && passwordValue !== passwordConfirmValue
+				? ['אימות סיסמה — הסיסמאות אינן תואמות, הקלידו את אותה סיסמה בשני השדות']
+				: [],
+		// הצלחה: ממשיכים לכניסה אוטומטית במקום לרנדר מחדש את הדף
+		takeOver: async (result, ctl) => {
+			if (result.type !== 'success') return false;
+			if ((result.data as { needsConfirmation?: boolean } | undefined)?.needsConfirmation) {
+				confirmSent = true;
+				ctl.setSubmitting(false);
+				return true;
+			}
+			accountCreated = true;
+			// signIn מנווט. נתקע (רשת איטית) או חזר בלי לנווט — לא משאירים כפתור נעול:
+			// הטיימר מתחיל לפני ההמתנה, ולא אחריה.
+			const slow = setTimeout(() => ctl.fail(LOGIN_AFTER_FAIL), 12000);
+			try {
+				await signIn('credentials', {
+					email: emailValue,
+					password: passwordValue,
+					callbackUrl: withWelcome(data.redirectTo || '/')
+				});
+			} catch (e) {
+				clearTimeout(slow);
+				console.warn('[register] signIn after register failed:', e);
+				ctl.fail(LOGIN_AFTER_FAIL);
+			}
+			return true;
+		}
+	});
+	const feedbackMessage = $derived(
+		ux.netError || (ux.problems.length || ux.submitting ? '' : (form?.error ?? ''))
+	);
+	const loginHref = $derived(
+		`/login?redirect=${encodeURIComponent(data.redirectTo || '/')}&email=${encodeURIComponent(emailValue.trim())}`
+	);
 </script>
 
 <svelte:head>
@@ -83,35 +129,7 @@
 						<p class="text-gray-400 text-sm">פותחים חשבון - וזה תקף בכל אתרי הרשת</p>
 					</div>
 
-					{#if form?.error || regError}
-						<div id="register-error" role="alert" class="mb-6 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-center">
-							<p class="text-red-400 text-sm font-medium">{regError ?? form?.error}</p>
-						</div>
-					{/if}
-
-					<form method="POST" action="?/register" use:enhance={() => {
-						isLoading = true;
-						regError = null;
-						return async ({ result }) => {
-							if (result.type === 'success') {
-								if ((result.data as { needsConfirmation?: boolean })?.needsConfirmation) {
-									confirmSent = true;
-									isLoading = false;
-									return;
-								}
-								await signIn('credentials', {
-									email: emailValue,
-									password: passwordValue,
-									callbackUrl: withWelcome(data.redirectTo || '/')
-								});
-							} else if (result.type === 'failure') {
-								regError = (result.data as { error?: string })?.error ?? 'שגיאה לא ידועה';
-								isLoading = false;
-							} else {
-								isLoading = false;
-							}
-						};
-					}}>
+					<form method="POST" action="?/register" novalidate use:enhance={ux.enhance}>
 						<div class="mb-4">
 							<label for="name" class="block text-sm font-medium text-gray-400 mb-2">שם מלא</label>
 							<input
@@ -119,9 +137,10 @@
 								name="name"
 								type="text"
 								required
+								minlength="2"
+								maxlength="80"
 								autocomplete="name"
 								bind:value={nameValue}
-								aria-describedby={form?.error || regError ? 'register-error' : undefined}
 								class="w-full bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
 								       text-white placeholder-gray-500 focus:outline-none focus:border-purple-500
 								       focus:ring-1 focus:ring-purple-500 transition-colors"
@@ -136,6 +155,8 @@
 								name="email"
 								type="email"
 								required
+								maxlength="254"
+								inputmode="email"
 								autocomplete="email"
 								bind:value={emailValue}
 								class="w-full bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
@@ -203,15 +224,34 @@
 							{/if}
 						</div>
 
+						<!-- משוב ליד הכפתור: מה חסר / מה השרת ענה — גוללים אליו אחרי כל כשל -->
+						<div class="mb-4">
+							<FormFeedback
+								id="register-feedback"
+								title={accountCreated ? 'החשבון נוצר' : 'ההרשמה עדיין לא הושלמה'}
+								problems={ux.problems}
+								message={feedbackMessage}
+							>
+								{#if accountCreated}
+									<a href={loginHref} class="inline-block rounded-lg bg-red-500/20 px-3 py-1.5 font-bold text-red-100 underline">להתחברות</a>
+								{:else if form?.code === 'taken' && !ux.problems.length && !ux.netError}
+									<div class="flex flex-wrap gap-2">
+										<a href={loginHref} class="inline-block rounded-lg bg-red-500/20 px-3 py-1.5 font-bold text-red-100 underline">להתחברות עם האימייל הזה</a>
+										<a href="/forgot-password?email={encodeURIComponent(emailValue.trim())}" class="inline-block rounded-lg px-3 py-1.5 font-bold text-red-100 underline">שכחתי סיסמה</a>
+									</div>
+								{/if}
+							</FormFeedback>
+						</div>
+
 						<button
 							type="submit"
-							disabled={isLoading || mismatch}
+							disabled={ux.submitting}
 							class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600
 							       hover:from-blue-500 hover:to-purple-500 text-white font-bold shadow-lg
 							       transition-all duration-200 hover:-translate-y-0.5 cursor-pointer mb-6
 							       disabled:opacity-60 disabled:cursor-not-allowed"
 						>
-							{#if isLoading}
+							{#if ux.submitting}
 								<span class="inline-flex items-center gap-2 justify-center">
 									<span class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
 									נרשם...

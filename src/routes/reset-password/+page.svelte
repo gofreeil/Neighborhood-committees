@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import FormFeedback from '$lib/components/FormFeedback.svelte';
+	import { createFormUx } from '$lib/formUx.svelte';
 
 	let { data, form } = $props();
 
 	let password = $state('');
 	let confirm = $state('');
 	let show = $state(false);
-	let loading = $state(false);
 
 	// מד חוזק פשוט: אורך + גיוון. לא חוסם דבר (המינימום היחיד הוא 6 תווים) - רק מכוון לסיסמה טובה יותר.
 	const strength = $derived.by(() => {
@@ -21,8 +22,20 @@
 	const LABELS = ['', 'חלשה', 'סבירה', 'טובה', 'חזקה'];
 	const BAR = ['bg-white/10', 'bg-red-500', 'bg-amber-500', 'bg-lime-500', 'bg-green-500'];
 	const mismatch = $derived(confirm.length > 0 && password !== confirm);
-	const canSubmit = $derived(password.length >= 6 && password === confirm && !loading);
 	const invalidLink = $derived(!data.code || !!form?.expired);
+
+	// כפתור נעול בלי הסבר = "לחצתי ולא קרה כלום". הכפתור פעיל, ומה שחסר מוצג ליד הכפתור
+	// (בדיקה משלנו, לא בועת הדפדפן). הכפתור משתחרר תמיד (ראו formUx).
+	const ux = createFormUx({
+	feedbackId: 'reset-feedback',
+	extraCheck: () => {
+	const out: string[] = [];
+	if (password && password.length < 6) out.push('סיסמה חדשה — קצרה מדי, צריך לפחות 6 תווים');
+	if (password && confirm !== password) out.push('הקלידו שוב לאימות — הסיסמאות עדיין לא זהות');
+	return out;
+	}
+	});
+	const feedbackMessage = $derived(ux.netError || (ux.problems.length || ux.submitting ? '' : (form?.error ?? '')));
 </script>
 
 <svelte:head>
@@ -52,17 +65,7 @@
 				<p class="mt-2 text-sm leading-relaxed text-gray-400">נשאר רק לבחור סיסמה — ומיד אחרי זה תהיו מחוברים.</p>
 			</div>
 
-			<form
-				method="POST"
-				class="space-y-4"
-				use:enhance={() => {
-					loading = true;
-					return async ({ update }) => {
-						await update({ reset: false });
-						loading = false;
-					};
-				}}
-			>
+			<form method="POST" class="space-y-4" novalidate use:enhance={ux.enhance}>
 				<input type="hidden" name="code" value={data.code} />
 
 				<label class="block">
@@ -116,18 +119,14 @@
 				</label>
 				{#if mismatch}<p role="alert" class="-mt-2 text-sm text-red-400">הסיסמאות עדיין לא זהות</p>{/if}
 
-				{#if form?.error}
-					<div role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-						{form.error}
-					</div>
-				{/if}
+				<FormFeedback id="reset-feedback" title="הסיסמה עדיין לא נשמרה" problems={ux.problems} message={feedbackMessage} />
 
 				<button
-					type="submit"
-					disabled={!canSubmit}
-					class="w-full rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 px-4 py-3.5 font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
+				type="submit"
+				disabled={ux.submitting}
+				class="w-full rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 px-4 py-3.5 font-bold text-white transition disabled:cursor-wait disabled:opacity-50"
 				>
-					{loading ? 'שומר…' : 'שמירת הסיסמה והתחברות'}
+				{ux.submitting ? 'שומר…' : 'שמירת הסיסמה והתחברות'}
 				</button>
 			</form>
 		{/if}

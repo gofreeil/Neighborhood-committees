@@ -4,7 +4,10 @@
     import { canonical, SITE_NAME } from '$lib/seo';
     import { fmtDeadline, isPastDeadline, personalize } from '$lib/letters';
     import SendButton from '../SendButton.svelte';
-    import LetterForm from '../LetterForm.svelte';
+    import LetterForm, { checkLetterForm } from '../LetterForm.svelte';
+    import FormFeedback from '$lib/components/FormFeedback.svelte';
+    import { createFormUx } from '$lib/formUx.svelte';
+    import { toast } from '$lib/toast.svelte';
 
     let { data, form } = $props();
 
@@ -14,7 +17,29 @@
     $effect(() => { sentCount = data.sentCount; });
 
     let editing = $state(false);
-    let busy = $state('');
+
+    // עריכה: בדיקה משלנו (לא הבועה של הדפדפן), משוב ליד "שמור שינויים", והכפתור משתחרר תמיד.
+    // שמירה שהצליחה מציגה הודעה צפה - הטופס נסגר וההודעה בראש הדף עלולה להיות מחוץ למסך.
+    const editUx = createFormUx({
+        feedbackId: 'letter-edit-feedback',
+        extraCheck: checkLetterForm,
+        onResult: (result) => {
+            if (result.type === 'success') {
+                editing = false;
+                toast('✓ המכתב עודכן');
+            }
+        },
+    });
+    // סגירה / פתיחה מחדש / מחיקה: הכפתורים בשורה העליונה, ותקלה מוצגת מיד מתחתיה
+    const actionUx = createFormUx({ feedbackId: 'letter-action-feedback' });
+
+    // כשל של עריכה חוזר עם form.values ומוצג ליד "שמור שינויים"; כל כשל אחר - ליד הכפתורים העליונים
+    const editMessage = $derived(
+        editUx.netError || (editUx.problems.length || editUx.submitting || !form?.values ? '' : (form.error ?? '')),
+    );
+    const actionMessage = $derived(
+        actionUx.netError || (actionUx.submitting || form?.values ? '' : (form?.error ?? '')),
+    );
 
     // ערכי הטופס לעריכה: אחרי שגיאה - מה שהוקלד; אחרת - המכתב השמור
     const editValues = $derived(form?.values ?? {
@@ -53,19 +78,18 @@
                 class="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-gray-200 hover:bg-white/10">
                 {editing ? 'סגור עריכה' : '✏️ עריכת המכתב'}
             </button>
-            <form method="POST" action="?/setStatus" use:enhance={() => { busy = 'status'; return async ({ update }) => { await update({ reset: false }); busy = ''; }; }}>
+            <form method="POST" action="?/setStatus" use:enhance={actionUx.enhance}>
                 <input type="hidden" name="status" value={l.status === 'closed' ? 'active' : 'closed'} />
-                <button type="submit" disabled={busy === 'status'}
+                <button type="submit" disabled={actionUx.submitting}
                     class="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-gray-200 hover:bg-white/10 disabled:opacity-50">
                     {l.status === 'closed' ? '🔓 פתח מחדש לשליחה' : '🔒 סגור לשליחה'}
                 </button>
             </form>
-            <form method="POST" action="?/remove" use:enhance={({ cancel }) => {
-                if (!confirm('למחוק את המכתב לצמיתות? התושבים לא יוכלו לשלוח אותו יותר.')) { cancel(); return; }
-                busy = 'remove';
-                return async ({ update }) => { await update(); busy = ''; };
+            <form method="POST" action="?/remove" use:enhance={(input) => {
+                if (!confirm('למחוק את המכתב לצמיתות? התושבים לא יוכלו לשלוח אותו יותר.')) { input.cancel(); return; }
+                return actionUx.enhance(input);
             }}>
-                <button type="submit" disabled={busy === 'remove'}
+                <button type="submit" disabled={actionUx.submitting}
                     class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-red-200 hover:bg-red-500/20 disabled:opacity-50">
                     🗑️ מחיקה
                 </button>
@@ -77,8 +101,8 @@
 {#if form?.success}
     <div class="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center text-emerald-300">✓ {form.message}</div>
 {/if}
-{#if form?.error}
-    <div class="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-center text-red-300">{form.error}</div>
+{#if actionMessage}
+    <div class="mb-4"><FormFeedback id="letter-action-feedback" title="הפעולה לא בוצעה" message={actionMessage} /></div>
 {/if}
 
 {#if editing && data.canManage}
@@ -86,24 +110,19 @@
         method="POST"
         action="?/update"
         dir="rtl"
+        novalidate
         class="mb-8 max-w-2xl mx-auto space-y-4 rounded-2xl border border-sky-500/30 bg-sky-900/10 p-5"
-        use:enhance={() => {
-            busy = 'update';
-            return async ({ result, update }) => {
-                await update({ reset: false });
-                if (result.type === 'success') editing = false;
-                busy = '';
-            };
-        }}
+        use:enhance={editUx.enhance}
     >
         <h2 class="text-white font-bold text-lg">עריכת המכתב</h2>
         {#key editValues}
             <LetterForm values={editValues} />
         {/key}
+        <FormFeedback id="letter-edit-feedback" title="השינויים עדיין לא נשמרו" problems={editUx.problems} message={editMessage} />
         <div class="flex gap-3 pt-2">
-            <button type="submit" disabled={busy === 'update'}
+            <button type="submit" disabled={editUx.submitting}
                 class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 text-white font-bold hover:scale-105 transition-transform disabled:opacity-50">
-                {busy === 'update' ? 'שומר...' : '💾 שמור שינויים'}
+                {editUx.submitting ? 'שומר...' : '💾 שמור שינויים'}
             </button>
             <button type="button" onclick={() => (editing = false)}
                 class="px-6 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10">ביטול</button>

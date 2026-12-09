@@ -1,5 +1,6 @@
 import { redirect, fail } from '@sveltejs/kit';
 import { createDiscussion, getUserById } from '$lib/server/db';
+import { writeWithRetry } from '$lib/server/writeGuard';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -26,22 +27,31 @@ export const actions: Actions = {
     default: async (event) => {
         const session = await event.locals.auth();
         if (!session?.user) {
-            return fail(401, { error: 'יש להתחבר כדי לפתוח דיון.', title: '' });
+            return fail(401, { error: 'יש להתחבר כדי לפתוח דיון.', title: '', author: '' });
         }
 
         const fd = await event.request.formData();
-        const title  = (fd.get('title')  as string ?? '').trim();
-        const author = (fd.get('author') as string ?? '').trim() || 'תושב/ה';
+        // כותרת/שם ארוכים מדי לא מפילים את הדיון: חותכים לאורך שהטופס מאפשר (160 / 80 ומעלה עד עמודת ה-255)
+        const title  = (fd.get('title')  as string ?? '').trim().slice(0, 160);
+        const authorRaw = (fd.get('author') as string ?? '').trim();
+        const author = authorRaw.slice(0, 200) || 'תושב/ה';
 
         if (title.length < 8) {
-            return fail(400, { error: 'כותרת הדיון קצרה מדי (לפחות 8 תווים).', title });
+            return fail(400, { error: 'כותרת הדיון קצרה מדי (לפחות 8 תווים).', title, author: authorRaw });
         }
 
         try {
-            await createDiscussion(title, author, session.user.id as string);
-        } catch (e) {
-            console.error('[discussions/new] createDiscussion failed:', e);
-            return fail(500, { error: 'פתיחת הדיון נכשלה. נסו שוב.', title });
+            await writeWithRetry(
+                'discussions/new',
+                () => createDiscussion(title, author, session.user.id as string),
+                () => ({ title: title.length, author: author.length }),
+            );
+        } catch {
+            return fail(500, {
+                error: 'הדיון לא נפתח - תקלה זמנית בשרת. מה שכתבתם נשאר בטופס, נסו שוב בעוד רגע.',
+                title,
+                author: authorRaw,
+            });
         }
 
         throw redirect(303, '/discussions');

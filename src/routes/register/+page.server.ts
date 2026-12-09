@@ -1,9 +1,11 @@
 import { redirect, fail } from '@sveltejs/kit';
-import { strapiRegister } from '$lib/server/strapiClient';
+import { strapiRegister, strapiErrorInfo } from '$lib/server/strapiClient';
 import { registerWithCredentials, updateUserProfile } from '$lib/server/db';
 import { resolveReturn } from '$lib/server/authReturn';
 import type { PageServerLoad, Actions } from './$types';
 import { SHARED_COOKIE, sharedCookieOptions } from '$lib/server/recovery';
+import { writeWithRetry, lens } from '$lib/server/writeGuard';
+import { clip } from '$lib/fieldLimits';
 
 export const load: PageServerLoad = async (event) => {
     const session = await event.locals.auth();
@@ -19,14 +21,31 @@ export const load: PageServerLoad = async (event) => {
     };
 };
 
-/** תרגום שגיאות Strapi להודעות בעברית */
-function friendlyError(raw: string): string {
-    const text = raw.toLowerCase();
-    if (text.includes('email') && text.includes('taken')) return 'האימייל הזה כבר רשום. אפשר פשוט להתחבר.';
-    if (text.includes('username') && text.includes('taken')) return 'האימייל הזה כבר רשום. אפשר פשוט להתחבר.';
-    if (text.includes('password')) return 'הסיסמה אינה עומדת בדרישות. נסו סיסמה ארוכה יותר.';
-    if (text.includes('email')) return 'כתובת האימייל אינה תקינה.';
-    return 'ההרשמה נכשלה. נסו שוב בעוד רגע.';
+/**
+ * תרגום שגיאות Strapi להודעות בעברית: מה קרה, ומה לעשות עכשיו.
+ * `code` מאפשר לדף להציע פעולה (למשל כפתור "להתחברות" כשהאימייל כבר רשום).
+ */
+function registerFailure(err: unknown): { status: number; error: string; code: string } {
+    const { status, message, network } = strapiErrorInfo(err);
+    const text = message.toLowerCase();
+    // תקלת שרת / רשת: לא באשמת הקלט, והחשבון אולי כבר נוצר לפני שהתשובה נקטעה
+    if (network) {
+        return {
+            status: 503,
+            code: 'server',
+            error: 'שרת ההרשמה לא ענה (תקלה זמנית). מה שמילאתם נשמר — נסו שוב בעוד רגע. אם כבר נרשמתם קודם, היכנסו מדף ההתחברות.',
+        };
+    }
+    if (text.includes('taken') || text.includes('already')) {
+        return { status: 400, code: 'taken', error: 'האימייל הזה כבר רשום אצלנו.' };
+    }
+    if (text.includes('password')) {
+        return { status: 400, code: 'password', error: 'הסיסמה אינה עומדת בדרישות. בחרו סיסמה של 6 תווים לפחות.' };
+    }
+    if (text.includes('email')) {
+        return { status: 400, code: 'email', error: 'כתובת האימייל אינה תקינה. בדקו שהקלדתם אותה נכון.' };
+    }
+    return { status: status && status >= 400 ? status : 400, code: 'other', error: 'ההרשמה נכשלה. נסו שוב בעוד רגע.' };
 }
 
 export const actions: Actions = {
@@ -39,37 +58,40 @@ export const actions: Actions = {
     register: async (event) => {
         const { cookies } = event;
         const formData = await event.request.formData();
-        const name = (formData.get('name') as string)?.trim();
-        const email = (formData.get('email') as string)?.trim().toLowerCase();
+        // השם נחתך (שדה ה-nickname ב-Strapi הוא string של 255) — שם ארוך לא מפיל הרשמה
+        const name = clip((formData.get('name') as string)?.trim(), 80);
+        const email = clip((formData.get('email') as string)?.trim().toLowerCase(), 254);
         const password = formData.get('password') as string;
         const passwordConfirm = formData.get('passwordConfirm') as string;
 
         if (!name || !email || !password) {
-            return fail(400, { error: 'יש למלא שם, אימייל וסיסמה' });
+            return fail(400, { error: 'יש למלא שם, אימייל וסיסמה', code: 'missing' });
         }
         if (name.length < 2) {
-            return fail(400, { error: 'השם קצר מדי' });
+            return fail(400, { error: 'שם מלא — קצר מדי. כתבו לפחות 2 אותיות.', code: 'name' });
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            return fail(400, { error: 'כתובת האימייל אינה תקינה' });
+            return fail(400, { error: 'כתובת האימייל אינה תקינה. בדקו שהקלדתם אותה נכון.', code: 'email' });
         }
         if (password.length < 6) {
-            return fail(400, { error: 'הסיסמה חייבת להכיל לפחות 6 תווים' });
+            return fail(400, { error: 'הסיסמה חייבת להכיל לפחות 6 תווים', code: 'password' });
         }
         if (password !== passwordConfirm) {
-            return fail(400, { error: 'הסיסמאות אינן תואמות' });
+            return fail(400, { error: 'הסיסמאות אינן תואמות. הקלידו את אותה סיסמה בשני השדות.', code: 'mismatch' });
         }
 
         // username חייב להיות ייחודי ב-Strapi; האימייל ייחודי ממילא, לכן הוא המזהה
         // הבטוח ביותר. השם האמיתי נשמר ב-nickname, ומשם הוא מוצג באתר.
         let jwt: string | undefined;
         try {
-            const res = await strapiRegister(email, email, password);
+            // תקלת שרת רגעית: ניסיון נוסף אחד. כשל סופי נרשם עם אורכי השדות (לא התוכן).
+            const res = await writeWithRetry('register', () => strapiRegister(email, email, password), () => ({
+                lens: lens({ name, email, password }),
+            }));
             jwt = res.jwt;
         } catch (e) {
-            const raw = e instanceof Error ? e.message : String(e);
-            console.warn('[register] strapiRegister failed:', raw);
-            return fail(400, { error: friendlyError(raw) });
+            const f = registerFailure(e);
+            return fail(f.status, { error: f.error, code: f.code });
         }
 
         // קישור רשומת ה-Strapi ל-external_id (credentials_<email>) ושמירת השם להצגה

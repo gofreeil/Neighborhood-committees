@@ -1,15 +1,28 @@
 <script lang="ts">
     import PageHero from '$lib/components/PageHero.svelte';
+    import FormFeedback from '$lib/components/FormFeedback.svelte';
     import { enhance } from '$app/forms';
     import { formDraft, clearDraft, resumeDraft } from '$lib/formDraft';
-    import LetterForm from '../LetterForm.svelte';
+    import { createFormUx } from '$lib/formUx.svelte';
+    import LetterForm, { checkLetterForm } from '../LetterForm.svelte';
 
     let { data, form } = $props();
 
-    let submitting = $state(false);
-
     // טיוטה אוטומטית - ניסוח מכתב לוקח זמן, ורענון לא אמור למחוק אותו
     const DRAFT_KEY = 'nc-letter-new';
+
+    // בדיקת שדות משלנו (הבועה של הדפדפן לא מוצגת בדפדפני-פנים), משוב בתיבה אחת
+    // ליד הכפתור, והכפתור משתחרר תמיד. מכתב שנשמר - הטיוטה כבר לא נחוצה;
+    // נכשל - הטיוטה והטופס נשארים מלאים.
+    const ux = createFormUx({
+        feedbackId: 'letter-feedback',
+        extraCheck: checkLetterForm,
+        onResult: (result) => {
+            if (result.type === 'redirect' || result.type === 'success') clearDraft(DRAFT_KEY);
+        },
+    });
+    const feedbackMessage = $derived(ux.netError || (ux.problems.length || ux.submitting ? '' : (form?.error ?? '')));
+
     let draftRestored = $state(false);
     let formEl = $state<HTMLFormElement | null>(null);
 
@@ -39,12 +52,6 @@
     <a href="/letters" class="text-sm text-sky-400 hover:text-sky-300">→ חזרה למכתבים</a>
 </div>
 
-{#if form?.error}
-    <div class="mb-5 px-4 py-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-sm">
-        {form.error}
-    </div>
-{/if}
-
 {#if draftRestored}
     <div class="max-w-2xl mx-auto mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-sky-500/40 bg-sky-900/20 px-4 py-3 text-sm text-sky-100">
         <span class="font-bold">💾 שחזרנו את מה שמילאת קודם - הטופס ממשיך מהמקום שעצרת.</span>
@@ -59,25 +66,21 @@
     bind:this={formEl}
     method="POST"
     dir="rtl"
+    novalidate
     class="max-w-2xl mx-auto space-y-4"
     use:formDraft={{ key: DRAFT_KEY, onRestore: () => (draftRestored = true) }}
-    use:enhance={() => {
-        submitting = true;
-        return async ({ result, update }) => {
-            if (result.type === 'redirect' || result.type === 'success') clearDraft(DRAFT_KEY);
-            await update();
-            submitting = false;
-        };
-    }}
+    use:enhance={ux.enhance}
 >
     {#key values}
         <LetterForm {values} />
     {/key}
 
+    <FormFeedback id="letter-feedback" title="המכתב עדיין לא נפתח" problems={ux.problems} message={feedbackMessage} />
+
     <div class="flex gap-3 pt-2">
-        <button type="submit" disabled={submitting}
+        <button type="submit" disabled={ux.submitting}
             class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 text-white font-bold hover:scale-105 transition-transform disabled:opacity-50 disabled:hover:scale-100">
-            {submitting ? 'פותח...' : '✉️ פרסם את המכתב לתושבים'}
+            {ux.submitting ? 'פותח...' : '✉️ פרסם את המכתב לתושבים'}
         </button>
         <a href="/letters" class="px-6 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 transition-colors">
             ביטול

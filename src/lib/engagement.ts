@@ -1,11 +1,15 @@
 import { goto } from '$app/navigation';
 import { withIntent } from '$lib/authIntent';
+import { toast } from '$lib/toast.svelte';
 
 export interface ToggleResponse { active: boolean; choice: string }
 
+const FAILED = 'הפעולה לא נשמרה (תקלה זמנית בשרת או ברשת). נסו שוב בעוד רגע.';
+
 /**
  * שולח toggle מעורבות לשרת. אם המשתמש לא מחובר - מפנה להתחברות.
- * מחזיר את המצב החדש, או null אם הופנה להתחברות / נכשל.
+ * מחזיר את המצב החדש, או null אם הופנה להתחברות / נכשל. כשל מוצג למשתמש
+ * בהודעה צפה — בלי זה הכפתור פשוט חוזר למצבו ו"לא קרה כלום".
  */
 export async function toggleEngagement(
     kind: 'rsvp' | 'join' | 'vote' | 'letter',
@@ -25,9 +29,15 @@ export async function toggleEngagement(
             return null;
         }
         const data = await res.json();
-        if (!data.success) return null;
+        if (!data.success) {
+            console.warn('[engagement] server refused:', kind, res.status, data?.message);
+            toast(FAILED);
+            return null;
+        }
         return { active: data.active, choice: data.choice };
-    } catch {
+    } catch (e) {
+        console.warn('[engagement] request failed:', kind, e);
+        toast(FAILED);
         return null;
     }
 }

@@ -1,13 +1,24 @@
 <script lang="ts">
     import PageHero from '$lib/components/PageHero.svelte';
+    import FormFeedback from '$lib/components/FormFeedback.svelte';
     import { enhance } from '$app/forms';
     import { formDraft, clearDraft, resumeDraft } from '$lib/formDraft';
+    import { createFormUx, trimmedProblem } from '$lib/formUx.svelte';
 
     let { data, form } = $props();
-    let submitting = $state(false);
 
     // טיוטה אוטומטית — דיון שנכתב ולא נשלח לא הולך לאיבוד ביציאה מהדף
     const DRAFT_KEY = 'nc-discussion-new';
+
+    // בדיקה משלנו (הבועה של הדפדפן לא מוצגת בדפדפני-פנים), משוב ליד הכפתור, כפתור שמשתחרר תמיד
+    const ux = createFormUx({
+        feedbackId: 'discussion-feedback',
+        extraCheck: (f) => [trimmedProblem(f, 'title', 8)].filter((p): p is string => !!p),
+        onResult: (result) => {
+            if (result.type === 'redirect' || result.type === 'success') clearDraft(DRAFT_KEY);
+        },
+    });
+    const feedbackMessage = $derived(ux.netError || (ux.problems.length || ux.submitting ? '' : (form?.error ?? '')));
     let draftRestored = $state(false);
     let formEl = $state<HTMLFormElement | null>(null);
 
@@ -28,12 +39,6 @@
     gradient="from-purple-900/40 to-indigo-900/40"
 />
 
-{#if form?.error}
-    <div class="mb-5 px-4 py-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-sm">
-        {form.error}
-    </div>
-{/if}
-
 {#if draftRestored}
     <div class="max-w-2xl mx-auto mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-purple-500/40 bg-purple-900/20 px-4 py-3 text-sm text-purple-100">
         <span class="font-bold">💾 שחזרנו את מה שכתבת קודם — הטופס ממשיך מהמקום שעצרת.</span>
@@ -48,16 +53,10 @@
     bind:this={formEl}
     method="POST"
     dir="rtl"
+    novalidate
     class="max-w-2xl mx-auto space-y-4"
     use:formDraft={{ key: DRAFT_KEY, onRestore: () => (draftRestored = true) }}
-    use:enhance={() => {
-        submitting = true;
-        return async ({ result, update }) => {
-            if (result.type === 'redirect' || result.type === 'success') clearDraft(DRAFT_KEY);
-            await update();
-            submitting = false;
-        };
-    }}
+    use:enhance={ux.enhance}
 >
     <div>
         <label for="title" class="block text-sm text-gray-300 mb-1.5">נושא הדיון <span class="text-red-400">*</span></label>
@@ -70,15 +69,17 @@
     <div>
         <label for="author" class="block text-sm text-gray-300 mb-1.5">מפרסם/ת</label>
         <input id="author" name="author" type="text" maxlength="80"
-            defaultValue={data.author ?? ''}
+            defaultValue={form?.author ?? data.author ?? ''}
             placeholder="השם שיוצג לצד הדיון"
             class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500" />
     </div>
 
+    <FormFeedback id="discussion-feedback" title="הדיון עדיין לא נפתח" problems={ux.problems} message={feedbackMessage} />
+
     <div class="flex gap-3 pt-2">
-        <button type="submit" disabled={submitting}
+        <button type="submit" disabled={ux.submitting}
             class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold hover:scale-105 transition-transform disabled:opacity-50 disabled:hover:scale-100">
-            {submitting ? 'פותח...' : '+ פתח דיון'}
+            {ux.submitting ? 'פותח...' : '+ פתח דיון'}
         </button>
         <a href="/discussions" class="px-6 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 transition-colors">
             ביטול

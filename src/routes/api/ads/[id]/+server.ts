@@ -5,6 +5,7 @@ import { ownerCandidateKeys } from '$lib/server/ownership';
 import { notifyAdminsAdEdited } from '$lib/server/adsNotify';
 import { resolveRole } from '$lib/server/adsAdmin';
 import { adPayloadIssue } from '$lib/server/adBudget';
+import { lens } from '$lib/server/writeGuard';
 
 // התמונה הייעודית לנייד של מודעה, לבעלים/אדמין בלבד - נמשכת כש"ערוך"
 // טוען את המודעה לבונה. היא לא נשלחת בנתוני הדף של דשבורד הנכס, ונתיב
@@ -77,7 +78,8 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
             landing: normalizeLanding(payload.landing),
         });
     } catch (err) {
-        console.error('ads PUT failed:', err);
+        // מה נשלח (אורכי שדות, בלי תוכן) - בלעדיו אי אפשר לדעת מה הפיל את העריכה
+        console.error('ads PUT failed:', err instanceof Error ? err.message.slice(0, 400) : err, '| id:', params.id, '| sent:', JSON.stringify(lens(payload)));
         // תקרת koa-body של Strapi (~1MB) — שגיאה שהמפרסם יכול לתקן בעצמו
         if (err instanceof Error && err.message.includes('→ 413')) {
             throw error(413, 'התמונות כבדות מדי — הקטינו תמונה ונסו שוב');

@@ -10,6 +10,7 @@
     import AdInterstitial from '$lib/components/AdInterstitial.svelte';
     import MobileAdsDrawer from '$lib/components/MobileAdsDrawer.svelte';
     import WelcomeScreen from '$lib/components/WelcomeScreen.svelte';
+    import Toast from '$lib/components/Toast.svelte';
     import { navigating } from '$app/state';
 
     let { children, data } = $props();
@@ -59,6 +60,9 @@
 <MobileAdsDrawer />
 
 <Footer />
+
+<!-- הודעות צפות על פעולות בלחיצה אחת שנכשלו (הצבעה, אישור הגעה...) -->
+<Toast />
 
 <style>
     /* פס ההתקדמות של הניווט */

@@ -5,6 +5,11 @@
 // ============================================================
 
 import { strapiGet, strapiPost, strapiPut, strapiDelete, StrapiContentTypeError, findStrapiUpUsers, updateStrapiUpUser } from './strapiClient.js';
+import { fitStrings } from '../fieldLimits.js';
+
+// עמודות ה-string של אוסף items ב-Strapi (255 תווים; label ו-description הן text, בלי הגבלה).
+// ערך ארוך יותר מפיל את הכתיבה ב-500 גנרי — לכן חותכים לפני השליחה ורושמים ביומן.
+const ITEM_STRING_COLUMNS = ['category', 'contact', 'phone', 'address', 'icon', 'color', 'neighborhood', 'city', 'user_id'] as const;
 
 // ============================================================
 // ---- Types ----
@@ -235,24 +240,25 @@ export async function getAllItems(): Promise<DbItem[]> {
 }
 
 export async function createItem(data: CreateItemData): Promise<DbItem> {
-    const res = await strapiPost<{ data: StrapiItem }>('/api/items', {
-        data: {
-            label:        data.label,
-            category:     data.category,
-            description:  data.description  ?? '',
-            contact:      data.contact      ?? '',
-            phone:        data.phone        ?? '',
-            address:      data.address      ?? '',
-            icon:         data.icon         ?? '📌',
-            color:        data.color        ?? 'purple',
-            neighborhood: data.neighborhood ?? '',
-            city:         data.city         ?? '',
-            extra_fields: data.extra_fields ?? {},
-            status1:      data.status ?? 'active',
-            user_id:      data.user_id ?? null,
-            publishedAt:  new Date().toISOString(),
-        },
-    });
+    const payload: Record<string, unknown> = {
+        label:        data.label,
+        category:     data.category,
+        description:  data.description  ?? '',
+        contact:      data.contact      ?? '',
+        phone:        data.phone        ?? '',
+        address:      data.address      ?? '',
+        icon:         data.icon         ?? '📌',
+        color:        data.color        ?? 'purple',
+        neighborhood: data.neighborhood ?? '',
+        city:         data.city         ?? '',
+        extra_fields: data.extra_fields ?? {},
+        status1:      data.status ?? 'active',
+        user_id:      data.user_id ?? null,
+        publishedAt:  new Date().toISOString(),
+    };
+    const clipped = fitStrings(payload, ITEM_STRING_COLUMNS);
+    if (clipped.length) console.warn('[db] createItem: נחתכו ל-255 תווים:', clipped.join(','), '| category:', data.category);
+    const res = await strapiPost<{ data: StrapiItem }>('/api/items', { data: payload });
     return mapStrapiItem(res.data);
 }
 
@@ -384,6 +390,8 @@ export async function updateItem(documentId: string, data: UpdateItemData): Prom
     if (data.city         !== undefined) payload.city         = data.city;
     if (data.extra_fields !== undefined) payload.extra_fields = data.extra_fields;
     if (data.status       !== undefined) payload.status1      = data.status;
+    const clipped = fitStrings(payload, ITEM_STRING_COLUMNS);
+    if (clipped.length) console.warn('[db] updateItem: נחתכו ל-255 תווים:', clipped.join(','), '| id:', documentId);
     await strapiPut(`/api/items/${documentId}`, { data: payload });
 }
 

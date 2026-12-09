@@ -1,6 +1,7 @@
 import { redirect, error, fail } from '@sveltejs/kit';
 import { getUserById } from '$lib/server/db';
 import { canManageLetters, createLetter, parseLetterForm } from '$lib/server/letters';
+import { lens, writeWithRetry } from '$lib/server/writeGuard';
 import type { PageServerLoad, Actions } from './$types';
 
 const EMPTY = { title: '', subject: '', body: '', to: '', cc: '', source: '', deadline: '' };
@@ -37,11 +38,19 @@ export const actions: Actions = {
 
         let id = '';
         try {
-            const letter = await createLetter(parsed.input, name || 'רכז/ת שכונה', neighborhood, session.user.id);
+            // תקלת 5xx רגעית של Strapi מקבלת ניסיון חוזר אחד; כשל סופי נרשם ביומן
+            // עם אורכי השדות שנשלחו (בלי התוכן), כדי שאפשר יהיה לדעת מה נפל.
+            const letter = await writeWithRetry(
+                'letters/new',
+                () => createLetter(parsed.input, name || 'רכז/ת שכונה', neighborhood, session.user.id),
+                () => ({ fields: lens({ ...parsed.values }), to: parsed.input.to.length, cc: parsed.input.cc.length, author: name.length }),
+            );
             id = letter.id;
-        } catch (e) {
-            console.error('[letters/new] createLetter failed:', e);
-            return fail(500, { error: 'פתיחת המכתב נכשלה. נסו שוב בעוד רגע.', values: parsed.values });
+        } catch {
+            return fail(500, {
+                error: 'המכתב לא נפתח - תקלה זמנית בשרת. מה שכתבתם נשאר בטופס, נסו שוב בעוד רגע.',
+                values: parsed.values,
+            });
         }
 
         throw redirect(303, `/letters/${id}`);

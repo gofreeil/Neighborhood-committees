@@ -17,7 +17,7 @@ import type { Session } from '@auth/sveltekit';
 import { createItem, updateItem, getDbItemById, getUserById, getUserByEmail, type DbItem } from './db';
 import { strapiGet, StrapiContentTypeError } from './strapiClient';
 import { resolveRole } from './adsAdmin';
-import { parseRecipients } from '$lib/letters';
+import { parseRecipients, MAX_RECIPIENTS } from '$lib/letters';
 
 export const LETTER_CATEGORY = 'nc_letter';
 
@@ -167,7 +167,7 @@ export interface LetterFormValues {
     deadline: string;
 }
 
-export const LETTER_LIMITS = { title: 120, subject: 200, body: 6000, source: 300, recipients: 50 } as const;
+export const LETTER_LIMITS = { title: 120, subject: 200, body: 6000, source: 300, recipients: MAX_RECIPIENTS } as const;
 
 /**
  * קורא ומאמת את טופס המכתב (פתיחה ועריכה חולקות אותו). מחזיר או קלט נקי
@@ -191,7 +191,9 @@ export function parseLetterForm(fd: FormData): { input: LetterInput; values: Let
     if (values.subject.length > LETTER_LIMITS.subject) return { error: `נושא המייל ארוך מדי (עד ${LETTER_LIMITS.subject} תווים).`, values };
     if (values.body.length < 20)  return { error: 'גוף המכתב קצר מדי (לפחות 20 תווים).', values };
     if (values.body.length > LETTER_LIMITS.body) return { error: `גוף המכתב ארוך מדי (עד ${LETTER_LIMITS.body.toLocaleString('he-IL')} תווים) - תוכנות מייל לא פותחות טקסט ארוך יותר.`, values };
-    if (values.source.length > LETTER_LIMITS.source) return { error: `שדה "על סמך מה" ארוך מדי (עד ${LETTER_LIMITS.source} תווים).`, values };
+    // "על סמך מה" אופציונלי: טקסט ארוך מדי לא מפיל את המכתב - חותכים לאורך המותר ושומרים
+    // (בדפדפן maxlength כבר מונע את זה; כאן זה רק למקרה של שליחה שלא דרך הטופס)
+    if (values.source.length > LETTER_LIMITS.source) values.source = values.source.slice(0, LETTER_LIMITS.source);
 
     const to = parseRecipients(values.to);
     if (to.invalid.length) return { error: `כתובת נמען לא תקינה: ${to.invalid.slice(0, 3).join(', ')}`, values };
