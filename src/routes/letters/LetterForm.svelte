@@ -19,6 +19,17 @@
     interface Values { title: string; subject: string; body: string; to: string; cc: string; source: string; deadline: string }
     let { values }: { values: Values } = $props();
 
+    // כל השדות ב-bind:value ולא ב-defaultValue: ב-Svelte של הריפו (5.55) defaultValue לא נכנס ל-HTML
+    // שמגיע מהשרת, ובלי JS (או בלחיצה לפני ההידרציה) השדות חזרו ריקים אחרי שליחה שנכשלה.
+    // ערכים חדשים מההורה יוצרים את הרכיב מחדש ({#key values}), ולכן מספיק ערך התחלתי.
+    // svelte-ignore state_referenced_locally
+    let title = $state(values.title);
+    // svelte-ignore state_referenced_locally
+    let subject = $state(values.subject);
+    // svelte-ignore state_referenced_locally
+    let source = $state(values.source);
+    // svelte-ignore state_referenced_locally
+    let deadline = $state(values.deadline);
     // svelte-ignore state_referenced_locally
     let to = $state(values.to);
     // svelte-ignore state_referenced_locally
@@ -33,7 +44,7 @@
 
 <div>
     <label for="title" class="block text-sm text-gray-300 mb-1.5">כותרת הקמפיין <span class="text-red-400">*</span></label>
-    <input id="title" name="title" type="text" required minlength="4" maxlength="120" defaultValue={values.title}
+    <input id="title" name="title" type="text" required minlength="4" maxlength="120" bind:value={title}
         placeholder="לדוגמה: דרישה לפתיחת גן ילדים נוסף בשכונה"
         class={inputCls} />
     <p class="mt-1 text-xs text-gray-500">מה שהתושבים יראו בכרטיס. לא נשלח במייל.</p>
@@ -67,7 +78,7 @@
 
 <div>
     <label for="subject" class="block text-sm text-gray-300 mb-1.5">נושא המייל <span class="text-red-400">*</span></label>
-    <input id="subject" name="subject" type="text" required minlength="3" maxlength="200" defaultValue={values.subject}
+    <input id="subject" name="subject" type="text" required minlength="3" maxlength="200" bind:value={subject}
         placeholder="הנושא שיופיע בשורת הנושא של המייל"
         class={inputCls} />
 </div>
@@ -89,14 +100,14 @@
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
     <div>
         <label for="source" class="block text-sm text-gray-300 mb-1.5">על סמך מה</label>
-        <input id="source" name="source" type="text" maxlength="300" defaultValue={values.source}
+        <input id="source" name="source" type="text" maxlength="300" bind:value={source}
             placeholder="למשל: הצבעת רכזי השכונות 12.9.2026 - 14 בעד, 2 נגד"
             class={inputCls} />
         <p class="mt-1 text-xs text-gray-500">הדיון וההצבעה שהובילו למכתב. מוצג לתושבים כדי שידעו שזו החלטה משותפת.</p>
     </div>
     <div>
         <label for="deadline" class="block text-sm text-gray-300 mb-1.5">תאריך יעד לשליחה</label>
-        <input id="deadline" name="deadline" type="date" defaultValue={values.deadline}
+        <input id="deadline" name="deadline" type="date" bind:value={deadline}
             class={inputCls} />
         <p class="mt-1 text-xs text-gray-500">לא חובה. אחרי התאריך המכתב עדיין נשאר פתוח עד שתסגרו אותו.</p>
     </div>

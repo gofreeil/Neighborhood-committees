@@ -18,11 +18,24 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
     default: async (event) => {
-        const session = await event.locals.auth();
-        if (!session?.user) return fail(401, { error: 'יש להתחבר כדי לפתוח מכתב.', values: EMPTY });
-        if (!(await canManageLetters(session))) return fail(403, { error: 'אין לך הרשאה לפתוח מכתב.', values: EMPTY });
-
         const parsed = parseLetterForm(await event.request.formData());
+
+        // גם כשהחיבור פג או שאין הרשאה, מה שנכתב חוזר לטופס. עם EMPTY הטופס התרוקן,
+        // והשמירה האוטומטית של הטיוטה הייתה דורסת את המכתב בטופס הריק.
+        const session = await event.locals.auth();
+        if (!session?.user) {
+            return fail(401, {
+                error: 'החיבור לחשבון פג, ולכן המכתב לא נפתח. התחברו מחדש וחזרו לכאן: מה שכתבתם שמור בדפדפן ויחזור לטופס.',
+                values: parsed.values,
+            });
+        }
+        if (!(await canManageLetters(session))) {
+            return fail(403, {
+                error: 'פתיחת מכתב משותף שמורה לרכזי השכונות, ולכן המכתב לא נפתח. מה שכתבתם נשאר בטופס: העבירו אותו לרכז/ת השכונה שלכם.',
+                values: parsed.values,
+            });
+        }
+
         if ('error' in parsed) return fail(400, { error: parsed.error, values: parsed.values });
 
         // שם הרכז ושכונתו - מהפרופיל המשותף, ובנפילה-אחורה מהסשן

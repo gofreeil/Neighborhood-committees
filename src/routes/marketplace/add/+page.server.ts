@@ -39,11 +39,6 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
     default: async (event) => {
-        const session = await event.locals.auth();
-        if (!session?.user) {
-            return fail(401, { error: 'יש להתחבר כדי לפרסם מוצר.', values: { title: '', priceRaw: '', description: '', phone: '' } });
-        }
-
         const fd = await event.request.formData();
         // טקסט ארוך מדי לא מפיל את הפרסום: חותכים לאורכים שהטופס מאפשר (maxlength) ושומרים,
         // והטלפון מנוקה לספרות וסימני חיוג (הדבקה של "050-123 וואטסאפ" לא נכשלת)
@@ -56,14 +51,24 @@ export const actions: Actions = {
         const sellerName = clip('seller_name', 60);
         const neighborhood = clip('neighborhood', 60);
         const city     = clip('city', 60);
+        // כל מה שמולא חוזר לטופס בכל כשל, גם כשהחיבור פג, כדי שאף שדה לא יתרוקן
+        const values = { title, priceRaw, productCategory, description, phone, sellerName, neighborhood, city };
+
+        const session = await event.locals.auth();
+        if (!session?.user) {
+            return fail(401, {
+                error: 'החיבור לחשבון פג, ולכן המוצר לא פורסם. התחברו מחדש וחזרו לכאן: מה שמילאתם שמור בדפדפן ויחזור לטופס.',
+                values,
+            });
+        }
 
         const price = Number(priceRaw.replace(/[^\d.]/g, ''));
 
-        if (!title) return fail(400, { error: 'יש למלא שם מוצר.', values: { title, priceRaw, description, phone } });
+        if (!title) return fail(400, { error: 'יש למלא שם מוצר.', values });
         if (!priceRaw || Number.isNaN(price) || price < 0) {
-            return fail(400, { error: 'יש למלא מחיר תקין (מספר, למשל 450).', values: { title, priceRaw, description, phone } });
+            return fail(400, { error: 'יש למלא מחיר תקין (מספר, למשל 450).', values });
         }
-        if (!/\d/.test(phone)) return fail(400, { error: 'יש למלא טלפון ליצירת קשר (ספרות, למשל 050-1234567).', values: { title, priceRaw, description, phone } });
+        if (!/\d/.test(phone)) return fail(400, { error: 'יש למלא טלפון ליצירת קשר (ספרות, למשל 050-1234567).', values });
 
         const input = {
             category:     MARKETPLACE_CATEGORY,
@@ -93,7 +98,7 @@ export const actions: Actions = {
         } catch {
             return fail(500, {
                 error: 'המוצר לא פורסם - תקלה זמנית בשרת. מה שמילאתם נשאר בטופס, נסו שוב בעוד רגע.',
-                values: { title, priceRaw, description, phone },
+                values,
             });
         }
 

@@ -20,12 +20,20 @@
     });
     const feedbackMessage = $derived(ux.netError || (ux.problems.length || ux.submitting ? '' : (form?.error ?? '')));
     let draftRestored = $state(false);
-    let formEl = $state<HTMLFormElement | null>(null);
+
+    // ערכי השדות ב-bind:value ולא ב-defaultValue: ב-Svelte של הריפו (5.55) defaultValue לא נכנס
+    // ל-HTML שמגיע מהשרת, ובלי JS (או בלחיצה לפני ההידרציה) השדות חזרו ריקים אחרי שליחה שנכשלה.
+    // השם מהפרופיל נגזר בשני שלבים, כדי שרענון נתוני הדף לא ידרוס את מה שהוקלד.
+    let title = $derived(form?.title ?? '');
+    const authorInit = $derived(form?.author ?? data.author ?? '');
+    let author = $derived(authorInit);
 
     function discardDraft() {
         clearDraft(DRAFT_KEY);
         resumeDraft(DRAFT_KEY);
-        formEl?.reset();
+        // טופס ריק: בלי כותרת, והשם חוזר לזה שבפרופיל (form.reset() היה מרוקן גם אותו)
+        title = '';
+        author = data.author ?? '';
         draftRestored = false;
     }
 </script>
@@ -50,7 +58,6 @@
 {/if}
 
 <form
-    bind:this={formEl}
     method="POST"
     dir="rtl"
     novalidate
@@ -61,7 +68,7 @@
     <div>
         <label for="title" class="block text-sm text-gray-300 mb-1.5">נושא הדיון <span class="text-red-400">*</span></label>
         <input id="title" name="title" type="text" required minlength="8" maxlength="160"
-            defaultValue={form?.title ?? ''}
+            bind:value={title}
             placeholder="לדוגמה: איך מתמודדים עם בנייה ללא היתר ברחוב הראשי?"
             class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500" />
     </div>
@@ -69,7 +76,7 @@
     <div>
         <label for="author" class="block text-sm text-gray-300 mb-1.5">מפרסם/ת</label>
         <input id="author" name="author" type="text" maxlength="80"
-            defaultValue={form?.author ?? data.author ?? ''}
+            bind:value={author}
             placeholder="השם שיוצג לצד הדיון"
             class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500" />
     </div>

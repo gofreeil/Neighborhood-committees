@@ -23,12 +23,34 @@
     });
     const feedbackMessage = $derived(ux.netError || (ux.problems.length || ux.submitting ? '' : (form?.error ?? '')));
     let draftRestored = $state(false);
-    let formEl = $state<HTMLFormElement | null>(null);
+
+    // ערכי השדות ב-bind:value ולא ב-defaultValue: ב-Svelte של הריפו (5.55) defaultValue לא נכנס
+    // ל-HTML שמגיע מהשרת, ובלי JS (או בלחיצה לפני ההידרציה) השדות חזרו ריקים אחרי שליחה שנכשלה.
+    // פרטי המוכר מהפרופיל נגזרים בשני שלבים, כדי שרענון נתוני הדף לא ידרוס את מה שהוקלד.
+    let title = $derived(form?.values?.title ?? '');
+    let price = $derived(form?.values?.priceRaw ?? '');
+    let category = $derived(form?.values?.productCategory ?? categories[0]);
+    let description = $derived(form?.values?.description ?? '');
+    let phone = $derived(form?.values?.phone ?? '');
+    const nameInit = $derived(form?.values?.sellerName ?? data.name ?? '');
+    const cityInit = $derived(form?.values?.city ?? data.city ?? '');
+    const hoodInit = $derived(form?.values?.neighborhood ?? data.neighborhood ?? '');
+    let sellerName = $derived(nameInit);
+    let city = $derived(cityInit);
+    let neighborhood = $derived(hoodInit);
 
     function discardDraft() {
         clearDraft(DRAFT_KEY);
         resumeDraft(DRAFT_KEY);
-        formEl?.reset();
+        // טופס ריק: השדות מתרוקנים ופרטי המוכר חוזרים לאלה שבפרופיל (form.reset() היה מרוקן גם אותם)
+        title = '';
+        price = '';
+        category = categories[0];
+        description = '';
+        phone = '';
+        sellerName = data.name ?? '';
+        city = data.city ?? '';
+        neighborhood = data.neighborhood ?? '';
         draftRestored = false;
     }
 </script>
@@ -53,7 +75,6 @@
 {/if}
 
 <form
-    bind:this={formEl}
     method="POST"
     dir="rtl"
     novalidate
@@ -64,7 +85,7 @@
     <div>
         <label for="title" class="block text-sm text-gray-300 mb-1.5">שם המוצר <span class="text-red-400">*</span></label>
         <input id="title" name="title" type="text" required maxlength="120"
-            defaultValue={form?.values?.title ?? ''}
+            bind:value={title}
             placeholder="לדוגמה: ספה תלת מושבית - כמעט חדשה"
             class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
     </div>
@@ -73,13 +94,13 @@
         <div>
             <label for="price" class="block text-sm text-gray-300 mb-1.5">מחיר (₪) <span class="text-red-400">*</span></label>
             <input id="price" name="price" type="text" inputmode="decimal" autocomplete="off" maxlength="20" required
-                defaultValue={form?.values?.priceRaw ?? ''}
+                bind:value={price}
                 placeholder="450"
                 class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
         </div>
         <div>
             <label for="product_category" class="block text-sm text-gray-300 mb-1.5">קטגוריה</label>
-            <select id="product_category" name="product_category"
+            <select id="product_category" name="product_category" bind:value={category}
                 class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white focus:outline-none focus:border-emerald-500">
                 {#each categories as c}
                     <option value={c} class="bg-gray-900">{c}</option>
@@ -90,23 +111,23 @@
 
     <div>
         <label for="description" class="block text-sm text-gray-300 mb-1.5">תיאור</label>
-        <textarea id="description" name="description" rows="4" maxlength="1000"
+        <textarea id="description" name="description" rows="4" maxlength="1000" bind:value={description}
             placeholder="מצב המוצר, סיבת המכירה, פרטים נוספים..."
-            class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500 resize-none">{form?.values?.description ?? ''}</textarea>
+            class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500 resize-none"></textarea>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
             <label for="seller_name" class="block text-sm text-gray-300 mb-1.5">שם המוכר</label>
             <input id="seller_name" name="seller_name" type="text" maxlength="60"
-                defaultValue={data.name ?? ''}
+                bind:value={sellerName}
                 placeholder="השם שיוצג לקונים"
                 class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
         </div>
         <div>
             <label for="phone" class="block text-sm text-gray-300 mb-1.5">טלפון ליצירת קשר <span class="text-red-400">*</span></label>
             <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" required
-                defaultValue={form?.values?.phone ?? ''}
+                bind:value={phone}
                 placeholder="050-1234567"
                 class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
         </div>
@@ -116,14 +137,14 @@
         <div>
             <label for="city" class="block text-sm text-gray-300 mb-1.5">עיר</label>
             <input id="city" name="city" type="text" maxlength="60"
-                defaultValue={data.city ?? ''}
+                bind:value={city}
                 placeholder="עיר"
                 class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
         </div>
         <div>
             <label for="neighborhood" class="block text-sm text-gray-300 mb-1.5">שכונה</label>
             <input id="neighborhood" name="neighborhood" type="text" maxlength="60"
-                defaultValue={data.neighborhood ?? ''}
+                bind:value={neighborhood}
                 placeholder="שכונה"
                 class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
         </div>

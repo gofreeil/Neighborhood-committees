@@ -25,16 +25,21 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
     default: async (event) => {
-        const session = await event.locals.auth();
-        if (!session?.user) {
-            return fail(401, { error: 'יש להתחבר כדי לפתוח דיון.', title: '', author: '' });
-        }
-
         const fd = await event.request.formData();
         // כותרת/שם ארוכים מדי לא מפילים את הדיון: חותכים לאורך שהטופס מאפשר (160 / 80 ומעלה עד עמודת ה-255)
         const title  = (fd.get('title')  as string ?? '').trim().slice(0, 160);
         const authorRaw = (fd.get('author') as string ?? '').trim();
         const author = authorRaw.slice(0, 200) || 'תושב/ה';
+
+        const session = await event.locals.auth();
+        if (!session?.user) {
+            // מה שנכתב חוזר לטופס גם כשהחיבור פג; בלי זה השדות היו מתרוקנים
+            return fail(401, {
+                error: 'החיבור לחשבון פג, ולכן הדיון לא נפתח. התחברו מחדש וחזרו לכאן: מה שכתבתם שמור בדפדפן ויחזור לטופס.',
+                title,
+                author: authorRaw,
+            });
+        }
 
         if (title.length < 8) {
             return fail(400, { error: 'כותרת הדיון קצרה מדי (לפחות 8 תווים).', title, author: authorRaw });
