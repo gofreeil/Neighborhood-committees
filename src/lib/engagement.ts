@@ -31,7 +31,8 @@ export async function toggleEngagement(
         const data = await res.json();
         if (!data.success) {
             console.warn('[engagement] server refused:', kind, res.status, data?.message);
-            toast(FAILED);
+            // 403 מגיע עם הסבר מהשרת (למשל צפייה "התחבר כ…", שהיא לקריאה בלבד) — מציגים אותו ולא "תקלה זמנית"
+            toast(res.status === 403 && data?.message ? data.message : FAILED);
             return null;
         }
         return { active: data.active, choice: data.choice };

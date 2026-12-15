@@ -3,6 +3,8 @@
 // כל הבקשות לבאקאנד עוברות דרך כאן
 // ============================================================
 
+import { isViewingAsOther } from './viewAs';
+
 const STRAPI_URL   = process.env.STRAPI_URL   ?? 'http://localhost:1337';
 // STRAPI_TOKEN - Strapi API Token עם הרשאות Full Access.
 // משמש כ-fallback כשאין user JWT (למשל: מיזוג חשבונות OAuth+credentials).
@@ -45,6 +47,22 @@ function isContentTypeError(status: number, text: string): boolean {
 
 async function delay(ms: number) {
     return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+/** "התחבר כ…" (viewAs.ts) — צפייה בשם אדם אחר לקריאה בלבד: שום כתיבה לא יוצאת בשמו/ה */
+export class ViewAsReadOnlyError extends Error {
+    constructor(method: string, path: string) {
+        super(`[view-as] read-only: ${method} ${path} not sent`);
+        this.name = 'ViewAsReadOnlyError';
+    }
+}
+
+/** רשת ביטחון מתחת ל-hook (שחוסם בקשות שינוי): כתיבה למאגר בזמן צפייה בשם אחר לא נשלחת */
+function assertWritable(method: string, path: string): void {
+    if (isViewingAsOther()) {
+        console.info(`[view-as] read-only: skipped ${method} ${path}`);
+        throw new ViewAsReadOnlyError(method, path);
+    }
 }
 
 export async function strapiGet<T = unknown>(
@@ -94,6 +112,7 @@ export async function strapiGet<T = unknown>(
 }
 
 export async function strapiPost<T = unknown>(path: string, body: unknown, jwt?: string): Promise<T> {
+    assertWritable('POST', path);
     const res = await fetch(STRAPI_URL + path, {
         method:  'POST',
         headers: getHeaders(jwt),
@@ -108,6 +127,7 @@ export async function strapiPost<T = unknown>(path: string, body: unknown, jwt?:
 }
 
 export async function strapiDelete(path: string, jwt?: string): Promise<void> {
+    assertWritable('DELETE', path);
     const res = await fetch(STRAPI_URL + path, {
         method:  'DELETE',
         headers: getHeaders(jwt),
@@ -119,6 +139,7 @@ export async function strapiDelete(path: string, jwt?: string): Promise<void> {
 }
 
 export async function strapiPut<T = unknown>(path: string, body: unknown, jwt?: string): Promise<T> {
+    assertWritable('PUT', path);
     const res = await fetch(STRAPI_URL + path, {
         method:  'PUT',
         headers: getHeaders(jwt),
@@ -304,6 +325,7 @@ export async function findStrapiUpUsers(params: Record<string, string>, jwt?: st
  * Uses STRAPI_TOKEN by default; pass user jwt to use user's own permissions
  */
 export async function updateStrapiUpUser(id: number, data: Record<string, unknown>, jwt?: string): Promise<unknown> {
+    assertWritable('PUT', `/api/users/${id}`);
     const res = await fetch(STRAPI_URL + `/api/users/${id}`, {
         method:  'PUT',
         headers: getHeaders(jwt),

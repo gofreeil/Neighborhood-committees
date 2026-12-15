@@ -40,6 +40,19 @@
         }
     }
 
+    // "התחבר כ…" מהתפריט המהיר בנייד: הבחירה נפתחת בפס הצף (ViewAsUser.svelte), ואורח — מיד.
+    // השרת (/api/view-as) מחליף את הסשן ומאמת את ההרשאה בכל בקשה.
+    async function viewAsGuest() {
+        const res = await fetch('/api/view-as', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'guest' })
+        }).catch(() => null);
+        const out = res ? await res.json().catch(() => null) : null;
+        if (!res?.ok || !out?.success) return alert(out?.message || 'לא הצלחנו לעבור לתצוגת אורח — בדקו את החיבור ונסו שוב');
+        location.href = '/';
+    }
+
     const nav = [
         { href: '/vision', label: 'החזון' },
         { href: '/struggles', label: 'מאבקים ונצחונות' },
@@ -372,7 +385,12 @@
               { href: '/coordinators', icon: '👥', label: 'רכזי השכונות' }
           ]
         : []}
-    userToggle={{ guest: true, admin: adminItems.length > 0, superAdmin }}
+    views={isAdmin
+        ? [
+              { icon: '👥', label: 'התחבר כ…', pick: () => dispatchEvent(new Event('view-as:open')) },
+              { icon: '👻', label: 'הכנס כאורח', pick: viewAsGuest }
+          ]
+        : []}
 />
 
 <style>

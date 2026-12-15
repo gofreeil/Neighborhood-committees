@@ -922,6 +922,25 @@ export async function getUserByEmail(email: string, _jwt?: string): Promise<DbUs
     return u ? mapUpUser(u) : undefined;
 }
 
+/**
+ * לפי המזהה של DbUser: external_id, ואם אין כזה — ה-id המספרי של Strapi
+ * (משתמש בלי external_id ממופה ל-id המספרי, ו-getUserById לא מוצא אותו). "התחבר כ…" (viewAsAuth.ts).
+ */
+export async function getUserByAnyId(id: string): Promise<DbUser | undefined> {
+    const key = String(id ?? '').trim();
+    if (!key) return undefined;
+    const byExt = await findUpUser(key);
+    if (byExt) return mapUpUser(byExt);
+    if (!/^\d+$/.test(key)) return undefined;
+    const arr = await findStrapiUpUsers({ 'filters[id][$eq]': key, 'pagination[limit]': '1' });
+    return arr[0] ? mapUpUser(arr[0] as StrapiUpUser) : undefined;
+}
+
+/** משתמשים לפי סינון Strapi (טוקן השרת), ממופים ל-DbUser — לרשימות של "התחבר כ…" (viewAsPeople.ts) */
+export async function findUsers(params: Record<string, string>): Promise<DbUser[]> {
+    return ((await findStrapiUpUsers(params)) as StrapiUpUser[]).map(mapUpUser);
+}
+
 export async function updateUserProfile(id: string, data: UpdateProfileData, _jwt?: string): Promise<DbUser | undefined> {
     const user = await findUpUser(id);
     if (!user) return undefined;
