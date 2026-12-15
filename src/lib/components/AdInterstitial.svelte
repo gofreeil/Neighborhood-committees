@@ -42,7 +42,17 @@
         <div class="ad-int-card">
             <span class="ad-int-badge">פרסומת</span>
 
-            {#if ad.card}
+            {#if ad.card?.style.readyMade}
+                <!-- פרסומת מוכנה: התמונה שהמפרסם עיצב (ריבוע 1:1, READY_MADE_MOBILE)
+                     כמו שהיא, וכולה קישור. בלי קובץ לנייד מוצג קובץ המחשב, מוקטן. -->
+                <a href={ad.href} target="_blank" rel="noopener noreferrer"
+                   onclick={() => trackAdClick(ad.adId)}
+                   aria-label={ad.title}
+                   class="ad-int-ready">
+                    <img src={ad.image} alt={ad.title} draggable="false" decoding="async" />
+                    <span class="ad-int-ready-count" aria-hidden="true">{$interstitial.remaining}</span>
+                </a>
+            {:else if ad.card}
                 <!-- מודעה משולמת: אותו כרטיס בדיוק כמו התצוגה בשלב הנייד בבילדר (קריאה בלבד) -->
                 <!-- הכרטיס כולו הוא הקישור (כמו הקריאייטיב הישן): בלי זה מודעה שה-CTA
                      שלה ריק/מוסתר נשארה בלי שום יעד לחיצה. ה-href לא מועבר לכרטיס,
@@ -160,6 +170,40 @@
     .ad-int-creative:hover { transform: translateY(-2px); filter: brightness(1.05); }
 
     .ad-int-cardlink { display: block; color: inherit; text-decoration: none; cursor: pointer; }
+
+    /* פרסומת מוכנה: ריבוע, התמונה כולה (contain) — שום טקסט שבתוכה לא נחתך */
+    .ad-int-ready {
+        position: relative;
+        display: block;
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        border-radius: 1rem;
+        overflow: hidden;
+        background: #0f172a;
+    }
+    .ad-int-ready img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        -webkit-user-drag: none;
+    }
+    .ad-int-ready-count {
+        position: absolute;
+        top: 0.5rem;
+        /* ימין: תג "פרסומת" יושב בפינה השמאלית של הכרטיס */
+        right: 0.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(0, 0, 0, 0.55);
+        color: #fff;
+        font-size: 0.75rem;
+        font-weight: 800;
+    }
 
     .ad-int-img {
         /* גובה קבוע (לא max) — המקום שמור לפני שהתמונה נטענת, בלי קפיצת פריסה */

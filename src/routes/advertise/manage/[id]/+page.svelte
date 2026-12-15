@@ -108,6 +108,8 @@
             mobSubY: st?.mobSubY,
             mobCtaX: st?.mobCtaX,
             mobCtaY: st?.mobCtaY,
+            // פרסומת מוכנה נפתחת בבילדר במצב "יש לי פרסומת מוכנה"
+            readyMade: st?.readyMade === true,
             subtitle: ad.subtitle ?? '',
             hoverText: ad.hoverText ?? '',
             cta: ad.cta ?? '',
@@ -203,6 +205,12 @@
 
             <!-- תצוגה מקדימה של הבאנר כפי שהוא מוצג באתר -->
             <div class="w-full flex-shrink-0 md:w-56">
+                {#if ad.adStyle?.readyMade && ad.mainImage}
+                <!-- פרסומת מוכנה: התמונה שהמפרסם העלה, כולה (contain), כמו בטור -->
+                <div class="relative h-40 overflow-hidden rounded-xl border border-[#2c3a55] bg-gray-900 md:h-48">
+                    <img src={ad.mainImage} alt={ad.title} loading="lazy" decoding="async" class="h-full w-full object-contain" />
+                </div>
+                {:else}
                 <div class="relative h-40 overflow-hidden rounded-xl border border-[#2c3a55] md:h-48"
                      style="background: {ad.gradient || 'linear-gradient(135deg, #f59e0b, #ea580c)'}">
                     {#if ad.mainImage}
@@ -215,6 +223,7 @@
                         {#if ad.cta}<p class="mt-0.5 text-[11px] font-bold text-white/90">{ad.cta}</p>{/if}
                     </div>
                 </div>
+                {/if}
             </div>
         </div>
     </header>
