@@ -4,6 +4,8 @@ import Facebook from '@auth/sveltekit/providers/facebook';
 import Credentials from '@auth/sveltekit/providers/credentials';
 import { createHash } from 'crypto';
 import type { Handle } from '@sveltejs/kit';
+import type { Session } from '@auth/sveltekit';
+import type { JWT } from '@auth/core/jwt';
 import { upsertUser, getUserByEmail, getUserById } from '$lib/server/db';
 import { strapiLogin, strapiRegister, getStrapiMe, bestStrapiName, friendlyName } from '$lib/server/strapiClient';
 import { syncAvatar } from '$lib/server/userAvatar';
@@ -76,6 +78,35 @@ async function getOrCreateStrapiJwt(email: string | null | undefined, stableId: 
             return null;
         }
     }
+}
+
+/**
+ * הסשן מתוך טוקן ה-JWT של Auth.js (ה-callback `session` שלמטה). מיוצא כדי ש"צפה כגולש מחובר"
+ * (viewAsAuth.ts) יבנה את הסשן של חשבון הדוגמה באותה פונקציה בדיוק.
+ */
+export function sessionFromToken(session: Session, token: JWT): Session {
+    if (token.dbUserId) {
+        session.user.id = token.dbUserId as string;
+    }
+    if (token.email) {
+        session.user.email = token.email as string;
+    }
+    // שם תצוגה נקי — לעולם לא מזהה־מכונה כמו google_1164… (מנקה גם עוגיות/סשנים ישנים)
+    session.user.name = friendlyName(
+        token.name as string | undefined,
+        token.email as string | undefined
+    );
+    if (token.provider) {
+        (session.user as { provider?: string }).provider = token.provider as string;
+    }
+    if (token.strapiJwt) {
+        (session.user as { strapiJwt?: string }).strapiJwt = token.strapiJwt as string;
+    }
+    // העבר role, neighborhood, banned לסשן
+    session.user.role = (token.role as typeof session.user.role) ?? 'user';
+    session.user.neighborhood = (token.neighborhood as string) ?? '';
+    session.user.banned = (token.banned as boolean) ?? false;
+    return session;
 }
 
 export const { handle, signIn, signOut } = !AUTH_SECRET
@@ -276,28 +307,7 @@ export const { handle, signIn, signOut } = !AUTH_SECRET
         },
 
         session({ session, token }) {
-            if (token.dbUserId) {
-                session.user.id = token.dbUserId as string;
-            }
-            if (token.email) {
-                session.user.email = token.email as string;
-            }
-            // שם תצוגה נקי — לעולם לא מזהה־מכונה כמו google_1164… (מנקה גם עוגיות/סשנים ישנים)
-            session.user.name = friendlyName(
-                token.name as string | undefined,
-                token.email as string | undefined
-            );
-            if (token.provider) {
-                (session.user as { provider?: string }).provider = token.provider as string;
-            }
-            if (token.strapiJwt) {
-                (session.user as { strapiJwt?: string }).strapiJwt = token.strapiJwt as string;
-            }
-            // העבר role, neighborhood, banned לסשן
-            session.user.role = (token.role as typeof session.user.role) ?? 'user';
-            session.user.neighborhood = (token.neighborhood as string) ?? '';
-            session.user.banned = (token.banned as boolean) ?? false;
-            return session;
+            return sessionFromToken(session, token);
         },
     },
 

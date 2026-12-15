@@ -3,7 +3,7 @@
 // כל הבקשות לבאקאנד עוברות דרך כאן
 // ============================================================
 
-import { isViewingAsOther } from './viewAs';
+import { isViewingAsMember } from './viewAs';
 
 const STRAPI_URL   = process.env.STRAPI_URL   ?? 'http://localhost:1337';
 // STRAPI_TOKEN - Strapi API Token עם הרשאות Full Access.
@@ -49,7 +49,7 @@ async function delay(ms: number) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-/** "התחבר כ…" (viewAs.ts) — צפייה בשם אדם אחר לקריאה בלבד: שום כתיבה לא יוצאת בשמו/ה */
+/** "צפה כגולש מחובר" (viewAs.ts) — לקריאה בלבד: שום כתיבה לא יוצאת בזמן הצפייה */
 export class ViewAsReadOnlyError extends Error {
     constructor(method: string, path: string) {
         super(`[view-as] read-only: ${method} ${path} not sent`);
@@ -57,9 +57,9 @@ export class ViewAsReadOnlyError extends Error {
     }
 }
 
-/** רשת ביטחון מתחת ל-hook (שחוסם בקשות שינוי): כתיבה למאגר בזמן צפייה בשם אחר לא נשלחת */
+/** רשת ביטחון מתחת ל-hook (שחוסם בקשות שינוי): כתיבה למאגר בזמן צפייה כגולש מחובר לא נשלחת */
 function assertWritable(method: string, path: string): void {
-    if (isViewingAsOther()) {
+    if (isViewingAsMember()) {
         console.info(`[view-as] read-only: skipped ${method} ${path}`);
         throw new ViewAsReadOnlyError(method, path);
     }

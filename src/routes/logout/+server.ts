@@ -9,7 +9,7 @@ import { setViewAs } from '$lib/server/viewAs';
  */
 export const GET: RequestHandler = async ({ cookies }) => {
     cookies.delete('strapi_jwt', { path: '/' });
-    // "התחבר כ…" נמשך עד ההתנתקות — אחרי כניסה מחדש רואים את התצוגה האמיתית
+    // "צפה כ…" נמשך עד ההתנתקות — אחרי כניסה מחדש רואים את התצוגה האמיתית
     setViewAs(cookies, null);
     throw redirect(303, '/');
 };

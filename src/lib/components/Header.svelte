@@ -40,17 +40,18 @@
         }
     }
 
-    // "התחבר כ…" מהתפריט המהיר בנייד: הבחירה נפתחת בפס הצף (ViewAsUser.svelte), ואורח — מיד.
-    // השרת (/api/view-as) מחליף את הסשן ומאמת את ההרשאה בכל בקשה.
-    async function viewAsGuest() {
+    // "צפה כ…" מהתפריט המהיר בנייד: גולש מחובר (חשבון "גולש לדוגמה") או אורח, לקריאה בלבד.
+    // השרת (/api/view-as) מחליף את הסשן ומאמת את ההרשאה בכל בקשה. החזרה: הפס הצף (ViewAsUser.svelte).
+    async function viewAs(mode: 'member' | 'guest') {
         const res = await fetch('/api/view-as', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mode: 'guest' })
+            body: JSON.stringify({ mode })
         }).catch(() => null);
         const out = res ? await res.json().catch(() => null) : null;
-        if (!res?.ok || !out?.success) return alert(out?.message || 'לא הצלחנו לעבור לתצוגת אורח — בדקו את החיבור ונסו שוב');
-        location.href = '/';
+        if (!res?.ok || !out?.success) return alert(out?.message || 'לא הצלחנו לעבור לתצוגה הזאת — בדקו את החיבור ונסו שוב');
+        if (mode === 'member') location.reload();
+        else location.href = '/';
     }
 
     const nav = [
@@ -387,8 +388,8 @@
         : []}
     views={isAdmin
         ? [
-              { icon: '👥', label: 'התחבר כ…', pick: () => dispatchEvent(new Event('view-as:open')) },
-              { icon: '👻', label: 'הכנס כאורח', pick: viewAsGuest }
+              { icon: '👤', label: 'צפה כגולש מחובר', pick: () => viewAs('member') },
+              { icon: '👻', label: 'הכנס כאורח', pick: () => viewAs('guest') }
           ]
         : []}
 />
