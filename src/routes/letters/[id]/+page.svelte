@@ -1,7 +1,7 @@
 <script lang="ts">
     import PageHero from '$lib/components/PageHero.svelte';
     import { enhance } from '$app/forms';
-    import { canonical, SITE_NAME } from '$lib/seo';
+    import { SITE_NAME } from '$lib/seo';
     import { fmtDeadline, isPastDeadline, personalize } from '$lib/letters';
     import SendButton from '../SendButton.svelte';
     import LetterForm, { checkLetterForm } from '../LetterForm.svelte';
@@ -60,7 +60,6 @@
 <svelte:head>
     <title>{l.title} - מכתב משותף | {SITE_NAME} | יוצאים לחירות</title>
     <meta name="description" content={`${l.subject} - מכתב משותף של ועדי השכונות. לחיצה אחת פותחת את המייל שלכם עם הנמענים והטקסט מוכנים.`} />
-    <link rel="canonical" href={canonical(`/letters/${l.id}`)} />
 </svelte:head>
 
 <PageHero

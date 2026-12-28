@@ -186,7 +186,10 @@
     }
 </script>
 
-<svelte:head><title>מאבקים ונצחונות - ועדי שכונות ארצי | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>מאבקים ונצחונות - ועדי שכונות ארצי | יוצאים לחירות</title>
+    <meta name="description" content="המאבקים של ועדי השכונות וההישגים שלהם: עומדים על העצמאות של השכונה ולוקחים אחריות." />
+</svelte:head>
 
 <PageHero
     icon="✊"

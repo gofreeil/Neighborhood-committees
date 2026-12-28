@@ -1,6 +1,6 @@
 <script lang="ts">
     import PageHero from '$lib/components/PageHero.svelte';
-    import { canonical, SITE_NAME } from '$lib/seo';
+    import { SITE_NAME } from '$lib/seo';
     import { fmtDeadline, isPastDeadline } from '$lib/letters';
     import SendButton from './SendButton.svelte';
 
@@ -27,7 +27,6 @@
 <svelte:head>
     <title>מכתב משותף - שולחים יחד למקבלי ההחלטות | {SITE_NAME} | יוצאים לחירות</title>
     <meta name="description" content="רכזי השכונות מנסחים מכתב אחד אחרי דיון והצבעה, והתושבים שולחים אותו מהמייל האישי שלהם בלחיצת כפתור - נמענים, נושא וטקסט כבר מוכנים." />
-    <link rel="canonical" href={canonical('/letters')} />
 </svelte:head>
 
 <PageHero

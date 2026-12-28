@@ -137,7 +137,10 @@
     });
 </script>
 
-<svelte:head><title>רכזי השכונות - ועדי שכונות ארצי | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>רכזי השכונות - ועדי שכונות ארצי | יוצאים לחירות</title>
+    <meta name="description" content="רכזי השכונות בכל הארץ: מי הרכז בשכונה שלכם ואיך יוצרים איתו קשר. האנשים שמובילים את השינוי בשטח." />
+</svelte:head>
 
 <PageHero icon="👥" title={coordinators.length ? `${coordinators.length} רכזי השכונות` : 'רכזי השכונות'} subtitle="האנשים שמובילים את השינוי בשטח" gradient="from-blue-900/40 to-cyan-900/40">
     <!-- רענון בקצה השמאלי של הכותרת: מריץ מחדש את ה-load ומביא את הרכזים העדכניים -->

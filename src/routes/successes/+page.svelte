@@ -59,7 +59,10 @@
     ];
 </script>
 
-<svelte:head><title>נצחונות - ועדי שכונות ארצי | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>נצחונות - ועדי שכונות ארצי | יוצאים לחירות</title>
+    <meta name="description" content="סיפורי הצלחה של ועדי שכונות שהובילו לשינוי אמיתי: מה כבר השגנו יחד." />
+</svelte:head>
 
 <PageHero
     icon="🏆"

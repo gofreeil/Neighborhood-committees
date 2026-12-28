@@ -69,7 +69,10 @@
     let tab: 'discussions' | 'votes' = $state('discussions');
 </script>
 
-<svelte:head><title>דיונים והצבעות - ועדי שכונות ארצי | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>דיונים והצבעות - ועדי שכונות ארצי | יוצאים לחירות</title>
+    <meta name="description" content="מעגלי שיח פתוחים והצבעות של ועדי השכונות: מהדיון להחלטה, בשקיפות מלאה." />
+</svelte:head>
 
 <PageHero
     icon="💬"

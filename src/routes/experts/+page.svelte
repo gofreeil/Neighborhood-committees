@@ -34,7 +34,10 @@
     const flowerPetals = teams.slice(1);
 </script>
 
-<svelte:head><title>מומחים לייעוץ - ועדי שכונות ארצי | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>מומחים לייעוץ - ועדי שכונות ארצי | יוצאים לחירות</title>
+    <meta name="description" content="צוותי מומחים מתנדבים שמייעצים לוועדי השכונות: משפט, כלכלה, חינוך, בריאות, טכנולוגיה, חקלאות ועוד." />
+</svelte:head>
 
 <!-- פרח המומחים -->
 <section class="my-8 sm:my-12">

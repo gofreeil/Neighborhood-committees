@@ -2,7 +2,7 @@
     // תנאי הפרסום — מקושרים מדף "פרסמו אצלנו" ומקופסת התשלום בבילדר,
     // לפני שהמפרסם בוחר מסלול ומשלם.
     import { adPlans } from '$lib/adPlans';
-    import { SITE_NAME, canonical } from '$lib/seo';
+    import { SITE_NAME } from '$lib/seo';
 
     const contactUrl = 'https://freedom.gofreeil.com';
     const email = 'freedomhasbegun@gmail.com';
@@ -11,7 +11,6 @@
 <svelte:head>
     <title>תנאי הפרסום — {SITE_NAME} | יוצאים לחירות</title>
     <meta name="description" content="תנאי הפרסום באתר ועדי שכונות — מה מותר ומה אסור לפרסם, תשלום מראש לפי מסלול, אישור מנהל, ותנאי ההסרה." />
-    <link rel="canonical" href={canonical('/advertise/terms')} />
 </svelte:head>
 
 <div class="mx-auto max-w-3xl px-4 py-8 md:py-12" dir="rtl">

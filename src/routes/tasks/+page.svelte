@@ -2,7 +2,10 @@
     import PageHero from '$lib/components/PageHero.svelte';
 </script>
 
-<svelte:head><title>משימות - ועדי שכונות ארצי | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>משימות - ועדי שכונות ארצי | יוצאים לחירות</title>
+    <meta name="description" content="משימות פתוחות לטיפול ועדי השכונות: בוחרים משימה ועוזרים לשכונה." />
+</svelte:head>
 
 <PageHero
     icon="📋"

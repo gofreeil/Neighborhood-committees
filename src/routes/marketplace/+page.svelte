@@ -36,7 +36,10 @@
     }
 </script>
 
-<svelte:head><title>מוצרים למכירה בשכונה - ועדי שכונות ארצי | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>מוצרים למכירה בשכונה - ועדי שכונות ארצי | יוצאים לחירות</title>
+    <meta name="description" content="מוצרים למכירה בשכונה: שכן מוכר לשכן, ללא עמלות וללא תיווך." />
+</svelte:head>
 
 <PageHero
     icon="🛍️"

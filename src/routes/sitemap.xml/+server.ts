@@ -12,7 +12,6 @@ const STATIC_PAGES: Array<{ path: string; priority: number; changefreq: string }
     { path: '/sync',                 priority: 0.8, changefreq: 'daily' },   // סנכרון / אירועים
     { path: '/marketplace',          priority: 0.8, changefreq: 'daily' },   // לוח יד שנייה
     { path: '/coordinators',         priority: 0.8, changefreq: 'weekly' },  // רכזי שכונות
-    { path: '/coordinators/guide',   priority: 0.6, changefreq: 'monthly' }, // מדריך לרכז
     { path: '/experts',              priority: 0.8, changefreq: 'weekly' },  // צוותי מומחים
     { path: '/experts/agriculture',  priority: 0.6, changefreq: 'monthly' },
     { path: '/experts/economy',      priority: 0.6, changefreq: 'monthly' },

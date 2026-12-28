@@ -5,7 +5,10 @@
     const team = teamBySlug('health')!;
 </script>
 
-<svelte:head><title>{team.name} - ועדי שכונות ארצי | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>{team.name} - ועדי שכונות ארצי | יוצאים לחירות</title>
+    <meta name="description" content={`${team.name} של ועדי השכונות: ${team.desc}`} />
+</svelte:head>
 
 <PageHero icon={team.emoji} title={team.name} subtitle={team.desc} gradient="from-emerald-900/40 to-teal-900/40" />
 

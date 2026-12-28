@@ -45,7 +45,10 @@
     const labels = $derived(CATEGORIES.map((cat, i) => ({ ...polarPoint(118, i), ...cat })));
 </script>
 
-<svelte:head><title>{city ? `${city.name} - דירוג מפורט` : 'עיר לא נמצאה'} | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>{city ? `${city.name} - דירוג מפורט` : 'עיר לא נמצאה'} | יוצאים לחירות</title>
+    {#if city}<meta name="description" content={`דירוג העצמאות של ${city.name}: ציון ${city.score}, לפי 6 קטגוריות וממקורות פתוחים.`} />{/if}
+</svelte:head>
 
 {#if !city}
     <div class="text-center py-20">

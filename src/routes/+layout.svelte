@@ -11,7 +11,8 @@
     import MobileAdsDrawer from '$lib/components/MobileAdsDrawer.svelte';
     import WelcomeScreen from '$lib/components/WelcomeScreen.svelte';
     import Toast from '$lib/components/Toast.svelte';
-    import { navigating } from '$app/state';
+    import { navigating, page } from '$app/state';
+    import { canonical } from '$lib/seo';
 
     let { children, data } = $props();
 </script>
@@ -19,6 +20,8 @@
 <svelte:head>
     <!-- כותרת גיבוי בלבד: כל דף ציבורי דורס אותה ב-<svelte:head> משלו -->
     <title>ועדי שכונות ארצי - קול התושב | יוצאים לחירות</title>
+    <link rel="canonical" href={canonical(page.url.pathname)} />
+    <meta property="og:url" content={canonical(page.url.pathname)} />
 </svelte:head>
 
 <a href="#main" class="skip-link">דלג לתוכן</a>

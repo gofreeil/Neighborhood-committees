@@ -4,7 +4,7 @@
     import StackedWindows from '$lib/components/StackedWindows.svelte';
     import JsonLd from '$lib/components/JsonLd.svelte';
     import StaleBadge from '$lib/components/StaleBadge.svelte';
-    import { SITE_DESCRIPTION, canonical, websiteSchema, organizationSchema } from '$lib/seo';
+    import { SITE_DESCRIPTION, websiteSchema, organizationSchema } from '$lib/seo';
 
     let { data } = $props();
 
@@ -252,7 +252,6 @@
     <title>ועדי שכונות ארצי - קול התושב | יוצאים לחירות</title>
     <meta name="description" content={SITE_DESCRIPTION} />
     <meta name="keywords" content="יוצאים לחירות, ועדי שכונות יוצאים לחירות, ועדי שכונות, ועד שכונה, ועדי שכונות ארצי, קול התושב, רכזי שכונות, מאבקים שכונתיים, דיונים והצבעות" />
-    <link rel="canonical" href={canonical('/')} />
     <link rel="preload" as="image" href="/images/Neighborhood-committees.webp" fetchpriority="high" />
 </svelte:head>
 <JsonLd schema={[websiteSchema(), organizationSchema()]} />

@@ -21,7 +21,10 @@
     let filtered = $derived(activeTag === 'הכל' ? news : news.filter(n => n.tag === activeTag));
 </script>
 
-<svelte:head><title>חדשות - ועדי שכונות ארצי | יוצאים לחירות</title></svelte:head>
+<svelte:head>
+    <title>חדשות - ועדי שכונות ארצי | יוצאים לחירות</title>
+    <meta name="description" content="חדשות ועדכונים מכל הארץ לוועדי השכונות, נאספים אוטומטית ממקורות חדשותיים." />
+</svelte:head>
 
 <PageHero icon="📰" title="חדשות" subtitle="עדכונים מכל הארץ - נאסף אוטומטית ממקורות חדשותיים" />
 
