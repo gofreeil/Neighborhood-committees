@@ -1,6 +1,5 @@
 <script lang="ts">
     import '../app.css';
-    import 'flag-icons/css/flag-icons.min.css';
     import '$lib/i18n';
     import Header from '$lib/components/Header.svelte';
     import ViewAsUser from '$lib/components/ViewAsUser.svelte';
